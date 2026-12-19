@@ -25,9 +25,25 @@ async function check(){
  await p.collectionsView.selectCollection(c.id);
  await p.selectItem(ids[0]);
  result.collection=p.getSelectedCollections()[0]?.id;
- const menu=m.document.getElementById("paper-map-open");result.menu=!!menu;menu.doCommand();
+ const menu=m.document.getElementById("paper-map-open");result.menu=!!menu;
+ const toolbar=()=>m.document.querySelectorAll("#paper-orbit-button");
+ const btn=toolbar()[0],note=m.document.getElementById("zotero-tb-note-add");
+ const rect=btn.getBoundingClientRect();
+ result.toolbar=toolbar().length===1&&btn.previousElementSibling===note&&rect.width>0&&rect.left>=note.getBoundingClientRect().right-1&&m.getComputedStyle(btn).listStyleImage.includes("svg");
+ btn.click();
  let w;
  await wait(()=>{const en=Services.wm.getEnumerator(null);while(en.hasMoreElements()){const x=en.getNext();if(x.paperGraph){w=x;return true}}});
+ result.defaultMixed=w.document.querySelector("header button.active")?.textContent==="论文 + 关键词"&&w.paperGraph.nodes().length===4&&w.paperGraph.edges().length===2;
+ w.document.querySelector("header button").click();
+ const surface=w.document.querySelector("section canvas");
+ function mouse(type,button,buttons,x){
+   return surface.dispatchEvent(new w.MouseEvent(type,{button,buttons,clientX:x,clientY:80,bubbles:true,cancelable:true,view:w}));
+ }
+ const startX=w.paperGraph.pan().x;
+ mouse("mousedown",2,2,20);mouse("mousemove",0,2,80);mouse("mousemove",0,2,110);mouse("mouseup",2,0,110);
+ result.rightPan=Math.abs(w.paperGraph.pan().x-startX-90)<.01&&!mouse("contextmenu",2,0,110);
+ mouse("mousedown",0,1,20);mouse("mousemove",0,1,80);mouse("mousemove",0,1,110);mouse("mouseup",0,0,110);
+ result.leftStill=Math.abs(w.paperGraph.pan().x-startX-90)<.01&&w.paperGraph.userPanningEnabled();
  const cy=w.paperGraph,side=w.document.querySelector("aside");
  async function tug(g){
    const a=g.edges()[0].source(),b=g.edges()[0].target();
@@ -120,12 +136,12 @@ async function check(){
  result.pass=result.pass&&result.hover&&result.mixHover&&result.keyHover&&result.empty&&result.live&&result.saved&&result.reset;
  const uri=plugin.getResourceURI().spec;
  await plugin.disable();
- await wait(()=>entries()===0&&other.closed);
+ await wait(()=>entries()===0&&toolbar().length===0&&other.closed);
  result.disabled=true;
  await plugin.enable();
- await wait(()=>entries()===1);
+ await wait(()=>entries()===1&&toolbar().length===1);
  result.enabled=entries();
- result.pass=result.pass&&result.startMenus===1&&result.enabled===1;
+ result.pass=result.rightPan&&result.leftStill&&result.defaultMixed&&result.pass&&result.toolbar&&result.startMenus===1&&result.enabled===1;
  if(!result.restarted){
    result.performance=[];
    for(const size of [100,500])for(const dense of [false,true]){
@@ -140,6 +156,7 @@ async function check(){
        const start=Date.now(),raw=win.indexPapers(papers)().edges.length;
        const graphMs=Date.now()-start,t=Date.now();
        win.renderGraph("Benchmark",papers,()=>Promise.resolve());
+       win.document.querySelector("header button").click();
        const g=win.paperGraph;
        g.nodes()[0].emit("tap");
        const interactive=win.document.querySelector("aside").textContent.includes("Paper 0");

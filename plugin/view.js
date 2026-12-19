@@ -192,14 +192,14 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
     const count=view.nodes.length-(mixed?papers.length:0);
     stats.textContent=keyword||mixed?count+"/"+total+" 个关键词":papers.length+" 篇 · "+view.edges.length+" 条关联";
     foot.textContent=(keyword?"连线越粗，共现论文越多 · 点击连线查看论文":mixed?"青色为关键词 · 浅灰色为论文":"点击连线查看共同标签")+
-      ((mixed||keyword)&&!all?"　·　仅显示共享词及选中项":"")+"　 /　拖动节点牵引图谱　·　滚轮缩放";
+      ((mixed||keyword)&&!all?"　·　仅显示共享词及选中项":"")+"　 /　右键平移 · 左键拖节点　·　滚轮缩放";
     if(view.edges.length<fullCount)foot.textContent="密集图 · 各节点前 6 条强关联的并集，显示 "+view.edges.length+" / "+fullCount+" 条 · 建议缩小分类";
     for(const {data:n} of view.nodes){
       const title=n.kind==="keyword"?n.label:[authors.get(n.id),n.year].filter(Boolean).join(", ")||n.title;
       n.caption=title.length>20?title.slice(0,19)+"…":title;
     }
     arrange(view,Math.max(840,box.clientWidth),Math.max(560,box.clientHeight));
-    cy=window.paperGraph=cytoscape({container:box,elements:view,autounselectify:true,minZoom:.03,maxZoom:4,wheelSensitivity:.24,
+    cy=window.paperGraph=cytoscape({container:box,elements:view,boxSelectionEnabled:false,autounselectify:true,minZoom:.03,maxZoom:4,wheelSensitivity:.24,
       layout:{name:"preset",positions:n=>n.data("pos"),padding:34},
       style:[
         {selector:"node",style:{"transition-property":"background-color color opacity","transition-duration":"300ms","transition-timing-function":"ease-in-out"}},
@@ -221,6 +221,7 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
     cy.on("tap",e=>show(e.target===cy?null:e.target));
     cy.on("dbltap","node",e=>{if(e.target.data("kind")==="paper")jump(e.target)});
     const graph=cy;
+    bindPan(graph,box);
     let hovered=null,tooltipTimer;
     function clearHover(){
       if(!hovered)return;
@@ -303,7 +304,7 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
     selected=el?capture(el):null;
     tip.hidden=true;side.replaceChildren();side.hidden=!el&&!list;
     cy.elements().removeClass("dim hot");
-    if(!el)fit();
+    if(!el)cy.resize();
     if(side.hidden)return;
     button(side,"×",()=>show(null),"close");
     if(!el){
@@ -356,7 +357,7 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
   }
   window.addEventListener("resize",()=>{if(side.hidden)fit()});
   window.addEventListener("unload",()=>cy.destroy(),{once:true});
-  draw("paper");
+  draw("mixed");
 }
 // Integrate free springs at a fixed 60 Hz.
 function elasticDrag(cy,tip,options={spacing:1,repulsion:1,spring:1,damping:1}){
@@ -480,4 +481,43 @@ function elasticDrag(cy,tip,options={spacing:1,repulsion:1,spring:1,damping:1}){
     window.removeEventListener("blur",release);
   });
   return {update,pulse};
+}
+
+// Disable native mouse panning only during a left drag. Cytoscape also
+// checks this flag for wheel zoom, so leave it enabled between gestures.
+function bindPan(graph,box){
+  let drag=null,left=false;
+  function stop(){
+    drag=null;box.style.cursor="";
+    if(left&&!graph.destroyed())graph.userPanningEnabled(true);
+    left=false;
+  }
+  function down(e){
+    if(e.button===0&&!drag){
+      left=true;graph.userPanningEnabled(false);return;
+    }
+    if(e.button!==2||left)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    drag={x:e.clientX,y:e.clientY,pan:{...graph.pan()}};
+    box.style.cursor="grabbing";
+  }
+  function move(e){
+    if(left&&!(e.buttons&1))stop();
+    if(!drag)return;
+    if(!(e.buttons&2)){stop();return}
+    e.preventDefault();e.stopImmediatePropagation();
+    graph.pan({x:drag.pan.x+e.clientX-drag.x,y:drag.pan.y+e.clientY-drag.y});
+  }
+  function up(e){
+    if(drag&&e.button===2){e.stopImmediatePropagation();stop()}
+    if(left&&e.button===0)stop();
+  }
+  const menu=e=>e.preventDefault();
+  const events=[[box,"mousedown",down],[box,"contextmenu",menu],[window,"mousemove",move],
+    [window,"mouseup",up],[window,"blur",stop]];
+  for(const [target,type,fn] of events)target.addEventListener(type,fn,true);
+  graph.on("destroy",()=>{
+    stop();
+    for(const [target,type,fn] of events)target.removeEventListener(type,fn,true);
+  });
 }
