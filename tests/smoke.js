@@ -33,8 +33,12 @@ async function check(){
  btn.click();
  let w;
  await wait(()=>{const en=Services.wm.getEnumerator(null);while(en.hasMoreElements()){const x=en.getNext();if(x.paperGraph){w=x;return true}}});
- result.defaultMixed=w.document.querySelector("header button.active")?.textContent==="论文 + 关键词"&&w.paperGraph.nodes().length===4&&w.paperGraph.edges().length===3;
- w.document.querySelector("header button").click();
+ result.defaultMixed=w.document.querySelector(".view-toggle")?.textContent==="论文 + 关键词"&&w.paperGraph.nodes().length===4&&w.paperGraph.edges().length===3;
+ const trigger=w.document.querySelector(".view-toggle"),menuBox=w.document.querySelector(".view-menu");
+ const buttons=menuBox.querySelectorAll("button");
+ result.dropdown=menuBox.hidden&&buttons.length===4&&w.document.querySelectorAll("header button").length===3;
+ trigger.click();result.dropdown=result.dropdown&&!menuBox.hidden;
+ buttons[0].click();result.dropdown=result.dropdown&&menuBox.hidden&&trigger.textContent==="论文";
  const surface=w.document.querySelector("section canvas");
  function mouse(type,button,buttons,x){
    return surface.dispatchEvent(new w.MouseEvent(type,{button,buttons,clientX:x,clientY:80,bubbles:true,cancelable:true,view:w}));
@@ -49,9 +53,6 @@ async function check(){
  const immediate=g0.zoom();advanceZoom(3);const partial=g0.zoom();advanceZoom(45);
  const finalZoom=g0.zoom();
  result.zoom=immediate===z0&&partial>z0&&partial<finalZoom&&Math.abs(anchor()-initialAnchor)<.01;
- w.document.querySelectorAll("header button")[4].click();advanceZoom(3);
- const midway=g0.zoom();advanceZoom(45);
- result.buttonsZoom=midway<finalZoom&&midway>g0.zoom();
  w.requestAnimationFrame=nativeZoom;
  const startX=w.paperGraph.pan().x;
  mouse("mousedown",2,2,20);mouse("mousemove",0,2,80);mouse("mousemove",0,2,110);mouse("mouseup",2,0,110);
@@ -94,7 +95,7 @@ async function check(){
 
  result.pass=result.count.join()==="3,1"&&result.edge.includes("50.0%")&&result.edge.includes("VAE")&&result.node.includes("2024");
  result.caption=b.data("caption");
- const buttons=w.document.querySelectorAll("header button");
+
  cy.edges()[0].emit("tap");buttons[1].click();
  const mix=w.paperGraph;
  await Zotero.Promise.delay(250);result.visibility=w.document.visibilityState;result.mixPull=await tug(mix);
@@ -141,7 +142,7 @@ async function check(){
  result.deleted=true;
  const sliders=w.document.querySelectorAll(".settings > label input");
  const panel=w.document.querySelector(".settings");
- buttons[buttons.length-1].click();
+ w.document.querySelector("header button:last-child").click();
  const graph=w.paperGraph;
  function distance(){
    const a=graph.nodes()[0].position(),b=graph.nodes()[1].position();
@@ -173,7 +174,7 @@ async function check(){
  await plugin.enable();
  await wait(()=>entries()===1&&toolbar().length===1);
  result.enabled=entries();
- result.pass=result.zoom&&result.buttonsZoom&&result.rightPan&&result.leftStill&&result.defaultMixed&&result.pass&&result.toolbar&&result.startMenus===1&&result.enabled===1;
+ result.pass=result.zoom&&result.dropdown&&result.rightPan&&result.leftStill&&result.defaultMixed&&result.pass&&result.toolbar&&result.startMenus===1&&result.enabled===1;
  if(!result.restarted){
    result.performance=[];
    for(const size of [100,500])for(const dense of [false,true]){
@@ -188,7 +189,7 @@ async function check(){
        const start=Date.now(),raw=win.indexPapers(papers)().edges.length;
        const graphMs=Date.now()-start,t=Date.now();
        win.renderGraph("Benchmark",papers,()=>Promise.resolve());
-       win.document.querySelector("header button").click();
+       win.document.querySelector(".view-menu button").click();
        const g=win.paperGraph;
        g.nodes()[0].emit("tap");
        const interactive=win.document.querySelector("aside").textContent.includes("Paper 0");

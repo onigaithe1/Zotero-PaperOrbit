@@ -1,19 +1,19 @@
 # Zotero-PaperOrbit
 An interactive, physics-based knowledge graph plugin for Zotero. Explore connections between papers and keywords through dynamic visualization.
 
-[下载 v1.1.3 安装包](./dist/paper-map-1.1.3.xpi)
+[下载 v1.1.4 安装包](./dist/paper-map-1.1.4.xpi)
 
-## 论文星轨 · 文献关系图谱 1.1.3
+## 论文星轨 · 文献关系图谱 1.1.4
 
 ## 安装与更新
 
-在 Zotero 的「工具 → 插件」中打开齿轮菜单，选择从文件安装，选中 paper-map-1.1.3.xpi。旧版可直接覆盖。已有图谱窗口请关闭后重新打开。本地发行包没有自动更新服务，清单中的 example.invalid 是占位地址。已在 Windows Zotero 10.0.11 验证，清单允许 10.0.11 至 10.x。
+在 Zotero 的「工具 → 插件」中打开齿轮菜单，选择从文件安装，选中 paper-map-1.1.4.xpi。旧版可直接覆盖。已有图谱窗口请关闭后重新打开。本地发行包没有自动更新服务，清单中的 example.invalid 是占位地址。已在 Windows Zotero 10.0.11 验证，清单允许 10.0.11 至 10.x。
 
 ## 日常使用
 
 「图谱设置 → 混合图连线」可独立开关三种关系。默认连线均为灰色，悬停或点击节点时，论文相似线显示紫色、关键词归属线显示蓝色、关键词共现线显示青绿色。前两项默认开启。论文相似度下限为 0% 至 100%，默认 0%，只过滤混合图中有共同标签的论文对。拖动时预览，松开后重新布局并保存。混合图中的论文相似线和关键词共现线各自应用密集图保护。
 
-每次打开默认展示「论文 + 关键词」，可在顶部切换视图。
+每次打开默认展示「论文 + 关键词」，点击顶部当前视图名称展开菜单，切换视图或选择「显示全部」。
 
 在左侧选择一个分类，点击文献列表上方「新建笔记」右侧的网络图标，也可通过「工具 → 文献关系图谱」打开。只读取分类直接包含的普通文献，不递归子分类。修改标签或切换分类后重新打开。图谱在本机计算，不读取 PDF，不调用 AI，不写回文献。设置保存在本机 Zotero 偏好中。
 
@@ -21,7 +21,7 @@ An interactive, physics-based knowledge graph plugin for Zotero. Explore connect
 - **论文 + 关键词**。浅灰色为论文，青色为关键词。点击连线仅查看详情，不触发高亮。
 - **关键词**。点击连线查看两个词共同出现在哪些论文中。默认展示共享词及选中项，点击「显示全部」可纳入仅出现一次的标签。
 
-悬停预览直接邻居，单击查看详情，双击论文定位原条目。按住右键拖动画布，左键拖动节点牵引网络，滚轮围绕鼠标平滑缩放，＋/− 按钮围绕画布中心平滑缩放，点击「适应窗口」回到全景。「图谱设置」调节间距、斥力、弹性和阻尼，点击「试弹一下」比较手感。初始值均为 100%，三个视图共享设置。
+悬停预览直接邻居，单击查看详情，双击论文定位原条目。按住右键拖动画布，左键拖动节点牵引网络，滚轮围绕鼠标平滑缩放。「图谱设置」调节间距、斥力、弹性和阻尼，点击「试弹一下」比较手感。初始值均为 100%，三个视图共享设置。
 
 ## 已知限制
 
@@ -33,4 +33,4 @@ An interactive, physics-based knowledge graph plugin for Zotero. Explore connect
 
 ## 源码与复测
 
-解压源码包，使用 Node.js 24 和 Python 3。从根目录运行 node build.mjs 构建 XPI。运行 node --test tests/graph.test.mjs tests/elastic.cjs tests/hover.cjs 复测。tests/smoke.ps1 用于 Windows 隔离测试，通过 -ZoteroExe 参数指定 Zotero 可执行文件路径，首次测试进程退出后再运行一次验证重启。本版测试结果见 [tests/release-1.1.3.json](tests/release-1.1.3.json)。随包包含 Cytoscape.js 3.33.1 及其许可证。
+解压源码包，使用 Node.js 24 和 Python 3。从根目录运行 node build.mjs 构建 XPI。运行 node --test tests/graph.test.mjs tests/elastic.cjs tests/hover.cjs 复测。tests/smoke.ps1 用于 Windows 隔离测试，通过 -ZoteroExe 参数指定 Zotero 可执行文件路径，首次测试进程退出后再运行一次验证重启。本版测试结果见 [tests/release-1.1.4.json](tests/release-1.1.4.json)。随包包含 Cytoscape.js 3.33.1 及其许可证。

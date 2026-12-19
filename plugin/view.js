@@ -75,6 +75,14 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
     .settings p{font-size:12px;color:#b6bfcd;margin:0}
     .settings div{display:flex;gap:8px;padding-top:12px;border-top:1px solid #434956}
     header{overflow-x:auto}
+    .view-toggle::after{content:"▾";margin-left:10px;color:#90d7cc}
+    .view-toggle[aria-expanded="true"]::after{content:"▴"}
+    .view-menu{position:fixed;z-index:30;width:178px;padding:6px;background:#2c3038;border:1px solid #484e59;border-radius:10px;box-shadow:0 9px 24px #0006}
+    .view-menu button{width:100%;text-align:left;padding:8px 12px;background:transparent}
+    .view-menu button:hover{background:#404651}
+    .view-menu button.active{background:#275851;color:#baf4ea}
+    .view-menu button.active::after{content:"✓";float:right}
+    .view-menu button:last-child{margin-top:5px;border-top:1px solid #484e59;color:#a9c7ea}
 
     @media(max-width:1020px){header small{display:none}header strong{margin-right:auto}header button{padding:5px 7px}}
     body{margin:0;color:#e3e5ec;background:#24262b;font:13px/1.55 "Microsoft YaHei",sans-serif}
@@ -112,11 +120,33 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
     return cached.get(mode);
   }
   function button(parent,label,fn,cls=""){const b=add(parent,"button",label,cls);b.onclick=fn;return b}
-  const paperBtn=button(head,"论文",()=>draw("paper")),mixBtn=button(head,"论文 + 关键词",()=>draw("mixed"));
-  const keyBtn=button(head,"关键词",()=>draw("keyword"));
-  const filter=button(head,"",()=>{all=!all;draw(keyword?"keyword":"mixed")});
-  button(head,"−",()=>zoom(.8));button(head,"+",()=>zoom(1.25));
-  button(head,"适应窗口",()=>fit());
+  const trigger=button(head,"",()=>setMenu(menu.hidden),"view-toggle");
+  const menu=add(root,"div","","view-menu");
+  menu.id="paper-orbit-views";
+  trigger.setAttribute("aria-controls",menu.id);
+  function setMenu(open){
+    menu.hidden=!open;
+    trigger.setAttribute("aria-expanded",String(open));
+    if(open){
+      if(!settings.hidden)toggle.click();
+      const r=trigger.getBoundingClientRect();
+      menu.style.left=Math.max(6,Math.min(innerWidth-menu.offsetWidth-6,r.right-menu.offsetWidth))+"px";
+      menu.style.top=(r.bottom+7)+"px";
+      menu.querySelector(".active")?.focus();
+    }
+  }
+  const paperBtn=button(menu,"论文",()=>draw("paper")),mixBtn=button(menu,"论文 + 关键词",()=>draw("mixed"));
+  const keyBtn=button(menu,"关键词",()=>draw("keyword"));
+  const filter=button(menu,"",()=>{all=!all;draw(keyword?"keyword":"mixed")});
+  setMenu(false);
+  d.addEventListener("pointerdown",e=>{
+    if(!menu.hidden&&!menu.contains(e.target)&&!trigger.contains(e.target))setMenu(false);
+  },true);
+  d.addEventListener("keydown",e=>{
+    if(!menu.hidden&&e.key==="Escape"){setMenu(false);trigger.focus()}
+  });
+  window.addEventListener("blur",()=>setMenu(false));
+  window.addEventListener("resize",()=>setMenu(false));
   const listBtn=button(head,"文献列表",()=>show(null,side.hidden));
   let physics;
   const settings=add(root,"div","","settings");
@@ -198,8 +228,9 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
   window.addEventListener("keydown",e=>{if(e.key==="Escape"&&!settings.hidden)toggle.click()});
   let smooth;
   function fit(){smooth?.stop();cy.resize();cy.fit(undefined,34)}
-  function zoom(f){smooth.by(f,{x:cy.width()/2,y:cy.height()/2})}
   function draw(mode){
+    if(!menu.hidden){setMenu(false);trigger.focus()}
+    trigger.textContent=mode==="paper"?"论文":mode==="mixed"?"论文 + 关键词":"关键词";
     mixed=mode==="mixed";keyword=mode==="keyword";
     cy?.destroy();tip.hidden=true;side.hidden=true;side.replaceChildren();
     paperBtn.classList.toggle("active",mode==="paper");mixBtn.classList.toggle("active",mixed);
