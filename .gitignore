@@ -2,7 +2,7 @@
 /PLAN.md
 /DEVELOPMENT.md
 /dist/*
-!/dist/paper-map-1.5.0.xpi
+!/dist/paper-map-1.5.1.xpi
 /stage-a/*
 !/stage-a/plugin/
 /stage-a/plugin/*

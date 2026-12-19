@@ -17,16 +17,19 @@ function makeCatalog(papers){
 function matchesTerms(keys,{and,or,not}){
   return and.every(k=>keys.has(k))&&(!or.length||or.some(k=>keys.has(k)))&&!not.some(k=>keys.has(k));
 }
-function createFilter({root,head,add,button,sourcePapers,apply,openPanel}){
+function createFilter({root,head,add,button,sourcePapers,getScope,apply,openPanel}){
   const catalog=makeCatalog(sourcePapers);
   const groups=[["and","必须包含","AND"],["or","包含任意","OR"],["not","排除关键词","NOT"]];
-  const blank=()=>({and:[],or:[],not:[],mode:"highlight"});
-  let applied=blank(),draft=blank(),scope=sourcePapers,group="and";
+  const blank=()=>({months:0,and:[],or:[],not:[],mode:"highlight"});
+  let applied=blank(),draft=blank(),preview=sourcePapers,group="and";
   const active=()=>groups.some(([k])=>applied[k].length);
-  const matching=rules=>scope.filter(p=>matchesTerms(catalog.tags.get(paperID(p)),rules));
+  const matching=(rules,items)=>items.filter(p=>matchesTerms(catalog.tags.get(paperID(p)),rules));
   add(root,"style",`
     .advanced,.keyword-popup{position:fixed;z-index:35;background:#2b2e36;border:1px solid #484e59;border-radius:12px;box-shadow:0 15px 44px #0007;padding:16px;overflow:auto;overflow-wrap:anywhere}
     .advanced{top:60px;right:14px;width:min(432px,88vw);max-height:calc(100vh - 108px)}
+    .advanced h3{font-size:14px;margin:14px 0 8px;color:#abdcd6}
+    .time-options{display:flex;gap:5px;flex-wrap:wrap}
+    .time-options button{flex:auto;padding:7px 6px;font-size:13px}
     .advanced h2{margin:3px 0 12px}.rule{padding:9px 0;border-top:1px solid #414650}
     .rule b{font-weight:500}.rule small{margin-left:8px}.rule .plus{float:right;font-size:12px;padding:3px 9px}
     .tokens{clear:both;padding-top:5px}.tokens button{white-space:normal;text-align:left;overflow-wrap:anywhere}
@@ -45,6 +48,19 @@ function createFilter({root,head,add,button,sourcePapers,apply,openPanel}){
   function close(){panel.hidden=true;popup.hidden=true;toggle.setAttribute("aria-expanded","false")}
   button(panel,"×",close,"close");
   add(panel,"h2","高级筛选");
+  add(panel,"h3","发表时间");
+  const times=add(panel,"div","","time-options");
+  times.title="仅有年份或月份时按时间段相交计入，缺失日期仅在全部时间显示。";
+  const periods=new Map([[0,"全部时间"],[6,"近半年"],[12,"近一年"],[24,"近两年"],[36,"近三年"]]);
+  for(const [months,label] of periods){
+    const option=button(times,label,()=>{
+      draft.months=months;
+      preview=getScope(months);
+      refresh();
+    });
+    option.dataset.months=months;
+  }
+  add(panel,"h3","关键词");
   const rows=add(panel,"div"),tokens={},plus={};
   for(const [k,name,op] of groups){
     const row=add(rows,"div","","rule");
@@ -93,14 +109,20 @@ function createFilter({root,head,add,button,sourcePapers,apply,openPanel}){
         draft[k]=draft[k].filter(v=>v!==key);refresh();
       },"chip");
     }
+    for(const option of times.children){
+      const selected=Number(option.dataset.months)===draft.months;
+      option.classList.toggle("active",selected);
+      option.setAttribute("aria-pressed",String(selected));
+    }
     highlight.classList.toggle("active",draft.mode==="highlight");
     focus.classList.toggle("active",draft.mode==="focus");
-    count.textContent="匹配文献 "+matching(draft).length+" / "+scope.length;
+    count.textContent="匹配文献 "+matching(draft,preview).length+" / "+preview.length;
     candidates();
   }
   function open(k="and"){
     openPanel();popup.hidden=true;
     if(panel.hidden)draft=JSON.parse(JSON.stringify(applied));
+    preview=getScope(draft.months);
     panel.hidden=false;toggle.setAttribute("aria-expanded","true");choose(k);
   }
   function commit(){
@@ -111,15 +133,16 @@ function createFilter({root,head,add,button,sourcePapers,apply,openPanel}){
     if(key&&!draft[group].includes(key))draft[group].push(key);
     applied=draft;close();apply();
   }
-  function evaluate(items){
-    scope=items;close();
-    const filtered=active(),hits=filtered?matching(applied):scope;
-    toggle.textContent=filtered?"高级筛选 · "+hits.length:"高级筛选";
-    toggle.classList.toggle("active",filtered);
+  function evaluate(scope=getScope(applied.months)){
+    close();
+    const filtered=active(),hits=filtered?matching(applied,scope):scope;
+    const {months}=applied;
+    toggle.textContent="高级筛选"+(months?" · "+periods.get(months):"")+(filtered?" · "+hits.length:"");
+    toggle.classList.toggle("active",filtered||months>0);
     const keys=new Set();
     if(filtered)for(const p of hits)for(const key of catalog.tags.get(paperID(p)))keys.add("t:"+key);
     const terms=new Set([...applied.and,...applied.or,...applied.not].map(k=>"t:"+k));
-    return {filtered,hits,scope,keys,terms,ids:new Set(hits.map(paperID)),focus:filtered&&applied.mode==="focus"};
+    return {months,filtered,hits,scope,keys,terms,ids:new Set(hits.map(paperID)),focus:filtered&&applied.mode==="focus"};
   }
   function context(n,x,y,details){
     close();popup.replaceChildren();

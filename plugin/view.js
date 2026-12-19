@@ -89,8 +89,8 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
     .settings p{font-size:12px;color:#b6bfcd;margin:0}
     .settings div{display:flex;gap:8px;padding-top:12px;border-top:1px solid #434956}
     header{overflow-x:auto}
-    .period-toggle::after,.view-toggle::after{content:"▾";margin-left:10px;color:#90d7cc}
-    .period-toggle[aria-expanded="true"]::after,.view-toggle[aria-expanded="true"]::after{content:"▴"}
+    .view-toggle::after{content:"▾";margin-left:10px;color:#90d7cc}
+    .view-toggle[aria-expanded="true"]::after{content:"▴"}
     .view-menu{position:fixed;z-index:30;width:178px;padding:6px;background:#2c3038;border:1px solid #484e59;border-radius:10px;box-shadow:0 9px 24px #0006}
     .view-menu button{width:100%;text-align:left;padding:8px 12px;background:transparent}
     .view-menu button:hover{background:#404651}
@@ -145,42 +145,6 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
     return cached.get(mode);
   }
   function button(parent,label,fn,cls=""){const b=add(parent,"button",label,cls);b.onclick=fn;return b}
-  const period=button(head,"全部时间",()=>setPeriodMenu(periodMenu.hidden),"period-toggle");
-  period.value="0";
-  period.title="按发表日期筛选。仅有年份或月份时按时间段相交计入，缺失日期仅在全部时间显示。";
-  const periodMenu=add(root,"div","","view-menu period-menu");
-  periodMenu.id="paper-orbit-period";
-  period.setAttribute("aria-controls",periodMenu.id);
-  function setPeriodMenu(open){
-    periodMenu.hidden=!open;
-    period.setAttribute("aria-expanded",String(open));
-    if(!open)return;
-    setMenu(false);
-    if(!settings.hidden)toggle.click();
-    const r=period.getBoundingClientRect();
-    periodMenu.style.left=Math.max(6,Math.min(innerWidth-periodMenu.offsetWidth-6,r.left))+"px";
-    periodMenu.style.top=(r.bottom+7)+"px";
-    periodMenu.querySelector(".active")?.focus();
-  }
-  setPeriodMenu(false);
-  for(const [months,label] of [[0,"全部时间"],[6,"近半年"],[12,"近一年"],[24,"近两年"],[36,"近三年"]]){
-    const choice=button(periodMenu,label,()=>{
-      setPeriodMenu(false);period.focus();
-      if(period.value===String(months))return;
-      period.value=String(months);period.textContent=label;
-      periodMenu.querySelector(".active")?.classList.remove("active");
-      choice.classList.add("active");
-      applyFilters();
-    },months===0?"active":"");
-    choice.dataset.months=String(months);
-  }
-  d.addEventListener("pointerdown",e=>{
-    if(!periodMenu.contains(e.target)&&!period.contains(e.target))setPeriodMenu(false);
-  },true);
-  d.addEventListener("keydown",e=>{
-    if(!periodMenu.hidden&&e.key==="Escape"){setPeriodMenu(false);period.focus()}
-  });
-  for(const type of ["blur","resize"])window.addEventListener(type,()=>setPeriodMenu(false));
   const trigger=button(head,"",()=>setMenu(menu.hidden),"view-toggle");
   const menu=add(root,"div","","view-menu");
   menu.id="paper-orbit-views";
@@ -189,7 +153,6 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
     menu.hidden=!open;
     trigger.setAttribute("aria-expanded",String(open));
     if(open){
-      setPeriodMenu(false);
       if(!settings.hidden)toggle.click();
       const r=trigger.getBoundingClientRect();
       menu.style.left=Math.max(6,Math.min(innerWidth-menu.offsetWidth-6,r.right-menu.offsetWidth))+"px";
@@ -209,8 +172,8 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
   });
   window.addEventListener("blur",()=>setMenu(false));
   window.addEventListener("resize",()=>setMenu(false));
-  const advanced=createFilter({root,head,add,button,sourcePapers,apply:applyFilters,openPanel(){
-    setMenu(false);setPeriodMenu(false);
+  const advanced=createFilter({root,head,add,button,sourcePapers,getScope,apply:applyFilters,openPanel(){
+    setMenu(false);
     if(!settings.hidden)toggle.click();
   }});
   let starsOnly=false,paintStars=()=>{};
@@ -304,10 +267,13 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
     updateStars();
   }
   let result=advanced.evaluate(sourcePapers);
-  function applyFilters(){
-    let scope=recentPapers(sourcePapers,Number(period.value));
+  function getScope(months){
+    let scope=recentPapers(sourcePapers,months);
     if(starsOnly)scope=starNeighborhood(scope,scope.filter(p=>p.starred),options.threshold/100);
-    result=advanced.evaluate(scope);
+    return scope;
+  }
+  function applyFilters(){
+    result=advanced.evaluate();
     papers=result.focus?result.hits:result.scope;
     index=indexPapers(papers);cached.clear();selected=null;
     draw(keyword?"keyword":mixed?"mixed":"paper");
@@ -478,7 +444,7 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
       });
     }
     const count=view.nodes.length-(mixed?papers.length:0);
-    stats.textContent=(period.value!=="0"?papers.length+"/"+sourcePapers.length+" 篇 · ":"")+(keyword||mixed?count+"/"+total+" 个关键词":(period.value==="0"?papers.length+" 篇 · ":"")+view.edges.length+" 条关联");
+    stats.textContent=(result.months?papers.length+"/"+sourcePapers.length+" 篇 · ":"")+(keyword||mixed?count+"/"+total+" 个关键词":(!result.months?papers.length+" 篇 · ":"")+view.edges.length+" 条关联");
     foot.textContent=(keyword?"连线越粗，共现论文越多 · 点击连线查看论文":mixed?"青色为关键词 · 浅灰色为论文":"点击连线查看共同标签")+
       ((mixed||keyword)&&!all?"　·　仅显示共享词及选中项":"")+"　 /　右键平移 · 左键拖节点　·　滚轮缩放";
     if(mixed)foot.textContent="悬停或点击节点高亮　紫色 · 论文相似度 ≥ "+options.threshold+"%　 蓝色 · 标签归属　 青绿 · 关键词共现　｜　"+view.edges.length+" 条连线"+(reduced?"（密集关系仅显示各节点前 6 条的并集）":"");
@@ -691,7 +657,7 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
     if(side.hidden)return;
     button(side,"×",()=>show(null),"close");
     if(!el){
-      const emptyMessage=starsOnly?"当前时间范围内没有收藏。点击顶部收藏按钮返回全部论文。":period.value==="0"?"当前分类没有直接收录的文献":"该时间段没有匹配文献，请扩大范围或选择全部时间。";
+      const emptyMessage=starsOnly?"当前时间范围内没有收藏。点击顶部收藏按钮返回全部论文。":!result.months?"当前分类没有直接收录的文献":"该时间段没有匹配文献，请扩大范围或选择全部时间。";
       if(keyword){
         add(side,"h2",cy.nodes().length?"关键词":!papers.length?emptyMessage:dataFor("keyword").nodes.length?"没有共享关键词，请选择显示全部":"当前分类没有有效标签");
         cy.nodes().sort((a,b)=>b.data("count")-a.data("count")).forEach(n=>row(n,n.data("count")+" 篇 · "));return;

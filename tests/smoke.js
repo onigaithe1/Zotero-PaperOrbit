@@ -34,27 +34,29 @@ async function check(){
  let w;
  await wait(()=>{const en=Services.wm.getEnumerator(null);while(en.hasMoreElements()){const x=en.getNext();if(x.paperGraph){w=x;return true}}});
  result.defaultMixed=w.document.querySelector(".view-toggle")?.textContent==="论文 + 关键词"&&w.paperGraph.nodes().length===4&&w.paperGraph.edges().length===3;
- const period=w.document.querySelector(".period-toggle");
+ const doc=w.document,advanced=doc.querySelector(".advanced"),openFilter=doc.querySelector(".filter-toggle");
+ const search=advanced.querySelector("input"),commit=advanced.querySelector(".primary");
  function hit(el){
+   if(advanced.contains(el))el.scrollIntoView({block:"nearest"});
    const r=el.getBoundingClientRect();
    const target=w.document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
    if(target!==el)throw Error("Blocked control "+el.textContent+" by "+target?.localName);
    target.click();
  }
  function range(months){
-   hit(period);
-   const panel=w.document.querySelector("#paper-orbit-period");
-   if(panel.hidden)throw Error("Period menu did not open");
-   hit(panel.querySelector('[data-months="'+months+'"]'));
-   if(!panel.hidden||period.value!==String(months))throw Error("Period selection failed");
+   const original=w.paperGraph;
+   hit(openFilter);
+   hit(advanced.querySelector('[data-months="'+months+'"]'));
+   if(original!==w.paperGraph||advanced.hidden)throw Error("Premature filter");
+   hit(commit);
+   if(!advanced.hidden)throw Error("Period selection failed");
  }
  range(12);range(24);range(36);
  range(6);
  result.period=w.paperGraph.nodes().length===1&&w.paperGraph.nodes()[0].data("title")==="A"&&w.paperGraph.edges().length===0;
  range(0);
  result.period=result.period&&w.paperGraph.nodes().length===4;
- const doc=w.document,advanced=doc.querySelector(".advanced"),openFilter=doc.querySelector(".filter-toggle");
- const search=advanced.querySelector("input"),commit=advanced.querySelector(".primary");
+
  hit(doc.querySelector(".paper-list"));
  const paperSearch=doc.querySelector(".paper-search input");
  function searchPapers(q){
@@ -106,12 +108,12 @@ async function check(){
  await p.selectItem(ids[0]);
  doc.querySelectorAll("#paper-orbit-views button")[1].click();
  range(6);result.noMatches=w.paperGraph.nodes().length===0;
- range(0);hit(openFilter);hit(advanced.querySelector(".primary").previousElementSibling);
+ hit(openFilter);hit(advanced.querySelector(".primary").previousElementSibling);
  result.resetFilter=w.paperGraph.nodes().length===4;
  result.filters=result.keyLocate&&result.resultJump&&result.context&&result.highlightFilter&&result.located&&result.focusFilter&&result.noMatches&&result.resetFilter;
  const trigger=w.document.querySelector(".view-toggle"),menuBox=w.document.querySelector("#paper-orbit-views");
  const buttons=menuBox.querySelectorAll("button");
- result.dropdown=menuBox.hidden&&buttons.length===4&&w.document.querySelectorAll("header button").length===7;
+ result.dropdown=menuBox.hidden&&buttons.length===4&&w.document.querySelectorAll("header button").length===6;
  trigger.click();result.dropdown=result.dropdown&&!menuBox.hidden;
  buttons[0].click();result.dropdown=result.dropdown&&menuBox.hidden&&trigger.textContent==="论文";
  const surface=w.document.querySelector("section canvas");
