@@ -33,7 +33,7 @@ function createFilter({root,head,add,button,sourcePapers,getScope,apply,openPane
     .advanced h2{margin:3px 0 12px}.rule{padding:9px 0;border-top:1px solid #414650}
     .rule b{font-weight:500}.rule small{margin-left:8px}.rule .plus{float:right;font-size:12px;padding:3px 9px}
     .tokens{clear:both;padding-top:5px}.tokens button{white-space:normal;text-align:left;overflow-wrap:anywhere}
-    .rule:last-child .chip{background:#55363f;color:#ffc6cf}
+
     .advanced input{font:inherit;width:100%;box-sizing:border-box;border:1px solid #58606e;border-radius:6px;background:#202329;color:#eee;padding:9px}
     .advanced input:focus{outline:1px solid #78cfc0}.suggest{max-height:128px;overflow:auto;margin:5px 0 12px}
     .suggest button,.keyword-popup button{display:block;width:100%;background:transparent;text-align:left;white-space:normal;overflow-wrap:anywhere}
@@ -65,7 +65,7 @@ function createFilter({root,head,add,button,sourcePapers,getScope,apply,openPane
   for(const [k,name,op] of groups){
     const row=add(rows,"div","","rule");
     plus[k]=button(row,"＋ 添加",()=>choose(k),"plus");
-    add(row,"b",name);add(row,"small",op);
+    add(row,"small",op);add(row,"b",name);
     tokens[k]=add(row,"div","","tokens");
   }
   const query=add(panel,"input");

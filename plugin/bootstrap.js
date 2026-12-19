@@ -50,7 +50,7 @@ async function openGraph(main) {
   const w = graphWindow = main.openDialog("about:blank","paperMap","chrome,dialog=no,resizable,width=1100,height=720");
   await Zotero.Promise.delay(250);
   if (w.closed) return;
-  for (const file of ["cytoscape.min.js","graph.js","filter.js","bridge.js","view.js"]) {
+  for (const file of ["cytoscape.min.js","graph.js","filter.js","bridge.js","insights.js","view.js"]) {
     Services.scriptloader.loadSubScript(base+file,w);
   }
   const pref="extensions.paperMap.physics";
@@ -60,6 +60,28 @@ async function openGraph(main) {
     await pane.selectItem(item.id);
     main.focus();
   },Services.prefs.getStringPref(pref,"{}"),value=>Services.prefs.setStringPref(pref,value),{
+    async readPaper(libraryID,key){
+      const item=await Zotero.Items.getByLibraryAndKeyAsync(libraryID,key);
+      if(!item||item.deleted)throw Error("原条目已删除");
+      const data={abstract:String(item.getField("abstractNote")||"").trim(),notes:[]};
+      try{
+        const ids=item.getNotes();
+        const notes=ids.length?await Zotero.Items.getAsync(ids):[];
+        for(const note of notes){
+          if(!note||note.deleted||!note.isNote())continue;
+          // Parse into an inert template. Only text crosses into the graph window.
+          const template=main.document.createElementNS("http://www.w3.org/1999/xhtml","template");
+          template.innerHTML=note.getNote();
+          const fragment=template.content;
+          for(const el of fragment.querySelectorAll("script,style,iframe,object,embed,template"))el.remove();
+          for(const el of fragment.querySelectorAll("br,p,li,h1,h2,h3,h4,div,tr"))el.after("\n");
+          for(const el of fragment.querySelectorAll("td,th"))el.after("  ");
+          const text=fragment.textContent.replace(/\n{3,}/g,"\n\n").trim();
+          data.notes.push({title:note.getNoteTitle(),key:note.key,text});
+        }
+      }catch(e){Zotero.logError(e);data.error=true}
+      return data;
+    },
     async saveStar(libraryID,key,enabled){
       const item=await Zotero.Items.getByLibraryAndKeyAsync(libraryID,key);
       if(!item||item.deleted)throw new Error("条目已删除，请重新打开图谱");

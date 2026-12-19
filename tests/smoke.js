@@ -20,8 +20,10 @@ async function check(){
  const c=new Zotero.Collection();c.name="示例";await c.saveTx();
  const ids=[];
  for(const [title,tags] of [["A",["VAE","SS"]],["B",["VAE"]],["C",[]]]){
-  const i=new Zotero.Item("journalArticle");i.setField("title",title);if(title==="B"){i.setField("publicationTitle","Graph Journal");i.setField("DOI","10.1234/sample");}i.setCreators([{creatorType:"author",lastName:"Li",firstName:"M"}]);if(title!=="C")i.setField("date",title==="B"?"2024":new Date().toLocaleDateString("sv-SE"));for(const t of tags)i.addTag(t);i.addToCollection(c.id);await i.saveTx();ids.push(i.id);
+  const i=new Zotero.Item("journalArticle");i.setField("title",title);if(title==="B"){i.setField("abstractNote","Sample abstract");i.setField("publicationTitle","Graph Journal");i.setField("DOI","10.1234/sample");}i.setCreators([{creatorType:"author",lastName:"Li",firstName:"M"}]);if(title!=="C")i.setField("date",title==="B"?"2024":new Date().toLocaleDateString("sv-SE"));for(const t of tags)i.addTag(t);i.addToCollection(c.id);await i.saveTx();ids.push(i.id);
  }
+ const child=new Zotero.Item("note");
+ child.parentID=ids[1];child.setNote("<p>Research note</p><p>Metric &amp; <b>results</b></p>");await child.saveTx();
  await p.collectionsView.selectCollection(c.id);
  await p.selectItem(ids[0]);
  result.collection=p.getSelectedCollections()[0]?.id;
@@ -65,9 +67,17 @@ async function check(){
  }
  result.search=searchPapers("li 2024 GRAPH 1234/sam")===1&&doc.querySelector(".result.found").textContent.includes("B")&&searchPapers("vae")===2&&searchPapers("missingterm")===0&&!doc.querySelector(".result:not([hidden])")&&searchPapers("")===0&&doc.querySelectorAll(".result:not([hidden])").length===3;
  hit(doc.querySelector(".paper-list"));
+ const gap=doc.querySelector(".gap-launch");
+ hit(gap);
+ await wait(()=>doc.querySelector("aside").textContent.includes("没有符合条件的组合"));
+ result.emptyGaps=true;
+ hit(gap);
  const launch=doc.querySelector(".bridge-launch");
  hit(launch);await wait(()=>doc.querySelector("aside").textContent.includes("个社区"));
  result.bridgeEmpty=doc.querySelector("aside").textContent.includes("0 篇候选");
+ w.paperGraph.nodes().filter(n=>n.data("title")==="B")[0].emit("tap");
+ await wait(()=>doc.querySelector("aside").textContent.includes("Metric & results"));
+ result.bridgeReading=doc.querySelector("aside").textContent.includes("Sample abstract");
  hit(launch);
  const favorites=doc.querySelector(".stars");
  const findA=()=>w.paperGraph.nodes().filter(n=>n.data("title")==="A")[0];
@@ -113,7 +123,7 @@ async function check(){
  result.filters=result.keyLocate&&result.resultJump&&result.context&&result.highlightFilter&&result.located&&result.focusFilter&&result.noMatches&&result.resetFilter;
  const trigger=w.document.querySelector(".view-toggle"),menuBox=w.document.querySelector("#paper-orbit-views");
  const buttons=menuBox.querySelectorAll("button");
- result.dropdown=menuBox.hidden&&buttons.length===4&&w.document.querySelectorAll("header button").length===6;
+ result.dropdown=menuBox.hidden&&buttons.length===4&&w.document.querySelectorAll("header button").length===7;
  trigger.click();result.dropdown=result.dropdown&&!menuBox.hidden;
  buttons[0].click();result.dropdown=result.dropdown&&menuBox.hidden&&trigger.textContent==="论文";
  const surface=w.document.querySelector("section canvas");
@@ -155,9 +165,22 @@ async function check(){
  }
  result.pull=await tug(cy);
  result.count=[cy.nodes().length,cy.edges().length];
- cy.edges()[0].emit("tap");result.edge=side.textContent;
+ cy.edges()[0].emit("tap");result.edge=side.textContent;cy.emit("tap");
  const b=cy.nodes().filter(n=>n.data("title")==="B")[0];
- b.emit("tap");result.node=side.textContent;
+ b.emit("tap");
+ await wait(()=>side.textContent.includes("Metric & results")||side.textContent.includes("读取失败"));
+ result.reading=side.textContent.includes("Sample abstract")&&side.textContent.includes("Metric & results");
+ result.node=side.textContent;
+ const focused=(graph,title)=>{
+   const node=graph.nodes(".hot");
+   if(node.length!==1||node.data("title")!==title)return false;
+   const pos=node.renderedPosition();
+   return Math.hypot(pos.x-graph.width()/2,pos.y-graph.height()/2)<2;
+ };
+ side.querySelector(".row").click();
+ result.detailNav=focused(cy,"A");
+ side.querySelector(".detail-back").click();
+ result.detailNav=result.detailNav&&focused(cy,"B")&&!side.querySelector(".detail-back");
  function hoverTest(g,n){
    const before=side.textContent,hot=g.elements(".hot").length;
    n.emit("mouseover");
@@ -182,8 +205,16 @@ async function check(){
  edge.emit("mouseover");result.highlight=result.highlight&&neutral(mix);
  edge.emit("mouseout");edge.emit("tap");
  result.highlight=result.highlight&&neutral(mix)&&side.textContent.includes("50.0%");
- mix.nodes('[kind="paper"]')[0].emit("tap");
+ mix.nodes().filter(n=>n.data("title")==="A")[0].emit("tap");
  result.highlight=result.highlight&&mix.nodes(".hot").length===1&&mix.edges(".hot").length===2;
+ const linked=()=>Array.from(side.querySelectorAll(".row")).find(r=>r.textContent.includes("%"));
+ linked().click();
+ result.detailNav=result.detailNav&&focused(mix,"B");
+ linked().click();
+ side.querySelector(".detail-back").click();
+ result.detailNav=result.detailNav&&focused(mix,"B");
+ side.querySelector(".detail-back").click();
+ result.detailNav=result.detailNav&&focused(mix,"A");
  result.mixHover=hoverTest(mix,mix.getElementById("t:vae"));
  result.mixed=[mix.nodes().length,mix.edges().length];
  mix.getElementById("t:vae").emit("tap");
@@ -251,14 +282,14 @@ async function check(){
  await plugin.enable();
  await wait(()=>entries()===0&&toolbar().length===1);
  result.enabled=toolbar().length;
- result.pass=result.bridgeEmpty&&result.star&&result.neighbors&&result.unstar&&result.search&&result.filters&&result.period&&result.zoom&&result.dropdown&&result.rightPan&&result.leftStill&&result.defaultMixed&&result.pass&&result.toolbar&&result.startMenus===0&&result.enabled===1;
+ result.pass=result.detailNav&&result.emptyGaps&&result.bridgeReading&&result.reading&&result.bridgeEmpty&&result.star&&result.neighbors&&result.unstar&&result.search&&result.filters&&result.period&&result.zoom&&result.dropdown&&result.rightPan&&result.leftStill&&result.defaultMixed&&result.pass&&result.toolbar&&result.startMenus===0&&result.enabled===1;
  if(!result.restarted){
    result.performance=[];
    for(const size of [100,500])for(const dense of [false,true]){
      const win=m.openDialog("about:blank","paperBench","chrome,dialog=no,resizable,width=1100,height=720");
      try{
        await Zotero.Promise.delay(300);
-       for(const file of ["cytoscape.min.js","graph.js","filter.js","bridge.js","view.js"])Services.scriptloader.loadSubScript(uri+file,win);
+       for(const file of ["cytoscape.min.js","graph.js","filter.js","bridge.js","insights.js","view.js"])Services.scriptloader.loadSubScript(uri+file,win);
        const papers=win.JSON.parse(JSON.stringify(Array.from({length:size},(_,i)=>({
          key:String(i),libraryID:1,title:"Paper "+i,author:"Test",year:"2025",
          tags:[{tag:"G"+Math.floor(i/8)},{tag:dense?"common":"T"+(i%80)}]
@@ -267,6 +298,12 @@ async function check(){
          const demo=win.JSON.parse(JSON.stringify(Array.from({length:9},(_,i)=>({key:String(i),libraryID:1,title:"P"+i,tags:(i===4?["X","Y"]:i<4?["L",...(i===3?["X"]:[])]:["R",...(i===5?["Y"]:[])]).map(tag=>({tag}))}))));
          win.renderGraph("Bridge",demo,()=>Promise.resolve());
          const bd=win.document;
+         bd.querySelector(".gap-launch").click();
+         await wait(()=>bd.querySelector(".gap-row"));
+         bd.querySelector(".gap-row").click();
+         await wait(()=>bd.querySelector(".gap-panel details .row"));
+         result.gaps=bd.querySelector(".gap-panel").textContent.includes("Adamic");
+         result.pass=result.pass&&result.gaps;
          bd.querySelector(".bridge-launch").click();
          await wait(()=>bd.querySelector(".bridge-row"));
          result.bridge=win.paperGraph.nodes(".bridgeWinner").length>0&&win.paperGraph.edges(".bridgeCross").length>0;
@@ -274,6 +311,11 @@ async function check(){
          result.bridge=result.bridge&&bd.querySelector("aside").textContent.includes("参与系数");
          bd.querySelector("aside .primary").click();
          result.bridge=result.bridge&&win.paperGraph.nodes(".bridgeHide").length>0;
+         const origin=win.paperGraph.nodes(".located").id();
+         bd.querySelector("aside .row").click();
+         result.bridge=result.bridge&&win.paperGraph.nodes(".located").id()!==origin;
+         bd.querySelector(".detail-back").click();
+         result.bridge=result.bridge&&win.paperGraph.nodes(".located").id()===origin&&win.paperGraph.nodes(".bridgeHide").length>0;
          bd.querySelector(".bridge-launch").click();
          result.pass=result.pass&&result.bridge;
          win.paperGraph.destroy();bd.body.replaceChildren();

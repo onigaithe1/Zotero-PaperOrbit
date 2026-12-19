@@ -125,9 +125,13 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
     .result.found:hover{background:#604054}
   `);
   const head=add(root,"header");
-  add(head,"strong",name);
-  const stats=add(head,"small");
-  const main=add(root,"main"),box=add(main,"section"),side=add(main,"aside"),foot=add(root,"footer"),tip=add(root,"div","","tip");
+  add(head,"div","PaperOrbit","brand");
+  const collection=add(head,"div","","collection");
+  add(collection,"strong",name).title=name;
+  const stats=add(collection,"small");
+  const main=add(root,"main"),box=add(main,"section"),side=add(main,"aside"),footer=add(root,"footer"),tip=add(root,"div","","tip");
+  const legend=add(footer,"div","","legend"),foot=add(footer,"span");
+  const paperKey=add(legend,"span","论文"),termKey=add(legend,"span","关键词"),starKey=add(legend,"i","★ 收藏");
   tip.hidden=true;
   const sourcePapers=papers;
   let index=indexPapers(papers);
@@ -302,6 +306,15 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
       bridgeBtn.textContent=analysis?"退出分析":"桥梁分析";
     }
   },"bridge-launch");
+  const {reading,explore}=orbitInsights({add,button,side,actionsAPI,locate});
+  button(head,"关联空白",()=>{
+    if(side.querySelector(".gap-panel"))return show(null);
+    if(analysis)leaveAnalysis();
+    request++;
+    show(null);
+    side.hidden=false;cy.resize();
+    explore(papers,sourcePapers,()=>show(null));
+  },"gap-launch");
   const listBtn=button(head,"文献列表",()=>{
     if(analysis)leaveAnalysis();
     if(side.querySelector(".paper-search"))return show(null);
@@ -317,6 +330,80 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
     settings.hidden=!settings.hidden;
     toggle.classList.toggle("active",!settings.hidden);
   });
+  toggle.className="gear";
+  toggle.title="图谱设置";
+  const icons={
+    ".brand":"M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M5 12C-11 31 36 -1 19 8",
+    ".view-toggle":"M4 2h10l5 5v5M4 2v20h9M14 2v6h5M19 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0M18 19l4 4",
+    ".filter-toggle":"M2 7h4m5 0h11M2 17h11m5 0h4M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0",
+    ".bridge-launch":"M2 16h20M6 20V4m12 0v16M1 13Q5 11 6 5Q12 21 18 5Q19 11 23 13",
+    ".gap-launch":"M9 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M15 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M7 8l4 7m6-7-4 7M11.5 5h1",
+    ".paper-list":"M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5",
+    ".gear":"M10 2h4l.6 2.5 2.5 1.4 2.5-.7 2 3.5-1.9 1.9v2.8l1.9 1.9-2 3.5-2.5-.7-2.5 1.4L14 22h-4l-.6-2.5-2.5-1.4-2.5.7-2-3.5 1.9-1.9v-2.8L2.4 8.7l2-3.5 2.5.7 2.5-1.4Z M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+    ".advanced h3:first-of-type":"M3 5h18v16H3ZM3 10h18M8 3v4m8-4v4",
+    ".advanced h3:last-of-type":"M3 3h9l10 10-9 9L3 12ZM8 8h.5"
+  };
+  for(const [selector,path] of Object.entries(icons)){
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
+    root.querySelector(selector).style.setProperty("--icon",'url("data:image/svg+xml,'+encodeURIComponent(svg)+'")');
+  }
+  add(root,"style",`
+    body{--mint:#88ebd0;--panel:#1e222b;--line:#383f4c;color-scheme:dark}
+    header,footer{background:#191d25;border-color:var(--line);gap:5px;white-space:nowrap}
+    .brand,.collection{display:flex;flex-direction:column;line-height:1.35}
+    .brand{flex:none;flex-direction:row;align-items:center;font:bold 18px "Segoe UI",sans-serif;color:#fafaff;padding-right:16px;border-right:1px solid var(--line)}
+    .collection{min-width:0;margin:0 auto 0 10px}
+    .collection strong{font-size:14px;font-weight:500}
+    .collection small{color:#a9b4c4;font-size:11px;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+    header button,.close{background:transparent;padding:7px 10px}
+    header button{display:flex;align-items:center}
+    header button:not(.stars)::before,.brand::before,.advanced h3::before{content:"";display:inline-block;width:18px;height:18px;margin-right:7px;vertical-align:middle;background:currentColor;mask:var(--icon) center/contain no-repeat}
+    .brand::before{width:30px;height:30px;color:var(--mint)}
+    header .gear{font-size:0}
+    header button.gear::before{margin:0}
+    button{transition:background-color .14s,color .14s,box-shadow .14s}
+    button:focus-visible{outline:2px solid var(--mint);outline-offset:1px}
+    header button:hover,.close:hover,.row:hover{background:#333b49}
+    header button.active,.filter-toggle[aria-expanded="true"],.view-toggle[aria-expanded="true"],.advanced .filterbar button.active{color:var(--mint);background:#223d3b;box-shadow:inset 0 0 0 1px #498778}
+    body :is(.advanced,.settings,.keyword-popup,.view-menu,aside,.paper-search){background:var(--panel);border-color:var(--line);scrollbar-width:thin}
+    aside{border-left:1px solid var(--line)}
+    .row{border-radius:8px;background:#282e39;padding:11px 12px}
+    .settings,.advanced{padding:18px;box-shadow:0 16px 40px #0005}
+    .settings input{accent-color:var(--mint)}
+    .settings output{background:#293b40;color:var(--mint);border-radius:5px;padding:0 7px}
+    .advanced h3{color:#e2e8ef;font-weight:500}
+    .time-options,.advanced .filterbar:not(:last-child){background:#151921;border:1px solid var(--line);border-radius:8px;padding:3px;gap:3px}
+    .time-options button,.advanced .filterbar button:not(.primary){background:transparent}
+    .advanced button:hover{background:#373f4f}
+    .advanced .time-options button.active,.advanced .primary{background:var(--mint);color:#102e29;font-weight:bold}
+    .advanced .primary:hover{background:#abffe7}
+    .advanced .filterbar:not(:last-child) button{flex:1}
+    .advanced{scroll-padding-bottom:70px}
+    .advanced .filterbar:last-child{position:sticky;bottom:-18px;background:var(--panel);border-top:1px solid var(--line);padding:12px 0}
+    .rule{--tone:#8de4c8;border-color:var(--line)}
+    .rule:nth-child(2){--tone:#91caff}.rule:last-child{--tone:#ffafbd}
+    .rule small{display:inline-block;background:var(--tone);color:#14202a;margin:0 9px 0 0;padding:0 7px;border-radius:4px;font:bold 11px/19px "Segoe UI",sans-serif}
+    .rule .chip,.rule .plus.active{background:color-mix(in srgb,var(--tone) 12%,transparent);color:var(--tone);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tone) 40%,transparent)}
+    .tokens:empty,.suggest:empty{display:none}
+    .advanced input,.paper-search input{background:#151921;border-color:#424957}
+    footer{overflow:auto;gap:16px}
+    .legend:not([hidden]){display:flex;gap:12px;align-items:center}
+    .legend i{font-style:normal;color:#ffd257}
+    .legend span::before{content:"";display:inline-block;width:9px;height:9px;background:#d2d4dd;border-radius:50%;margin-right:5px}
+    .legend span+span::before{background:#65b6b0}
+    .detail-back{display:block;margin-bottom:10px;color:var(--mint);background:#253c3b}
+    .reading{background:#242a34;margin:9px 0;border-radius:7px;padding:8px 10px}
+    .reading summary{cursor:pointer;color:var(--mint)}
+    .reading .reading{padding:3px 0}.reading .reading summary{color:#dfe6ef}
+    .reading-text{white-space:pre-wrap;max-height:210px;overflow:auto;user-select:text;line-height:1.7;margin:7px 0;scrollbar-width:thin}
+    .paper-reading>small{display:block;margin-top:7px;color:#a9b4c4}
+    .gap-row b{float:right;color:var(--mint);margin-left:8px}
+    .gap-row small{display:block;color:#a9b4c4}
+    body:has(.gap-panel) .gap-launch{background:#223d3b;color:var(--mint)}
+    @media(max-width:1140px){header button{padding:6px}.brand{font-size:0;padding-right:4px}.collection{margin-left:4px}}
+    @media(max-width:955px){header button:not(.gear)::before,.brand{display:none}.collection{min-width:65px}}
+    @media(prefers-reduced-motion:no-preference){.settings,.advanced,.view-menu,aside{animation:reveal .15s ease-out}@keyframes reveal{from{opacity:0;transform:translateY(-4px)}}}
+  `);
   button(settings,"×",()=>toggle.click(),"close");
   add(settings,"h2","布局与物理");
   const options={},inputs={};
@@ -390,9 +477,35 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
   });
   window.addEventListener("keydown",e=>{if(e.key==="Escape"&&!settings.hidden)toggle.click()});
   let smooth;
+  // Entries belong to a single graph. Rebuilding or closing it discards the trail.
+  const trail=[];
+  let current=null;
+  function resetTrail(){trail.length=0;current=null}
+  function visit(id,open,back){
+    if(!back&&current&&current.id!==id){
+      trail.push({...current,scroll:side.scrollTop});
+      if(trail.length>100)trail.shift();
+    }
+    current={id,open};
+  }
+  function backButton(){
+    if(!trail.length)return;
+    const b=button(side,"← 返回",()=>{
+      const previous=trail.pop();
+      previous.open(previous);
+      side.scrollTop=previous.scroll;
+    },"detail-back");
+    b.title="返回上一条详情";
+  }
+  function readDetail(n,back){
+    const entry=current;
+    reading(n).then(()=>{
+      if(back&&current===entry)side.scrollTop=back.scroll;
+    });
+  }
   function fit(){smooth?.stop();cy.resize();cy.fit(undefined,34)}
   function draw(mode,answer=null){
-    request++;analysis=answer;
+    resetTrail();request++;analysis=answer;
     bridgeBtn.classList.toggle("active",!!analysis);
     bridgeBtn.textContent=analysis?"退出分析":"桥梁分析";
     if(!menu.hidden){setMenu(false);trigger.focus()}
@@ -445,6 +558,9 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
     }
     const count=view.nodes.length-(mixed?papers.length:0);
     stats.textContent=(result.months?papers.length+"/"+sourcePapers.length+" 篇 · ":"")+(keyword||mixed?count+"/"+total+" 个关键词":(!result.months?papers.length+" 篇 · ":"")+view.edges.length+" 条关联");
+    paperKey.hidden=starKey.hidden=keyword;
+    termKey.hidden=!keyword&&!mixed;
+    legend.hidden=!!analysis;
     foot.textContent=(keyword?"连线越粗，共现论文越多 · 点击连线查看论文":mixed?"青色为关键词 · 浅灰色为论文":"点击连线查看共同标签")+
       ((mixed||keyword)&&!all?"　·　仅显示共享词及选中项":"")+"　 /　右键平移 · 左键拖节点　·　滚轮缩放";
     if(mixed)foot.textContent="悬停或点击节点高亮　紫色 · 论文相似度 ≥ "+options.threshold+"%　 蓝色 · 标签归属　 青绿 · 关键词共现　｜　"+view.edges.length+" 条连线"+(reduced?"（密集关系仅显示各节点前 6 条的并集）":"");
@@ -469,13 +585,13 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
         {selector:"edge.unmatched",style:{opacity:.045}},
         {selector:"node.match",style:{"border-color":"#70dfbe","border-width":2.5,"border-opacity":.95}},
         {selector:"node.found",style:{"background-color":"#ff78af","border-color":"#ffc0da","border-width":2,"z-index":7,color:"#ffc0da",opacity:1}},
-        {selector:"node.located",style:{"border-color":"#ffd38c","border-width":5,"z-index":8}},
+        {selector:"node.located",style:{opacity:1,"min-zoomed-font-size":0,"border-color":"#ffd38c","border-width":5,"z-index":8}},
         {selector:"node.community",style:{"background-color":"data(communityColor)"}},
         {selector:"node.bridgeWinner",style:{"border-color":"#ffcf57","border-width":3,"border-opacity":1}},
         {selector:"edge.bridgeCross",style:{"line-color":"#e5bb69",width:3,opacity:.84}},
         {selector:".bridgeHide",style:{display:"none"}},
         {selector:".dim",style:{opacity:.12}},
-        {selector:"node.hot",style:{"background-color":"#e4a4b9",color:"#fff","z-index":5}},
+        {selector:"node.hot",style:{opacity:1,"min-zoomed-font-size":0,"background-color":"#e4a4b9",color:"#fff","z-index":5}},
         {selector:"edge.hot",style:{"line-color":"#86d2c9",opacity:1,width:2}},
         {selector:"node.hoverAway",style:{opacity:.16}},
         {selector:"edge.hoverAway",style:{opacity:.055}},
@@ -546,8 +662,8 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
     });
     if(analysis){
       foot.textContent="完整论文图 · "+papers.length+" 篇 · "+fullCount+" 条关系 · 颜色表示社区，金圈表示桥梁候选"+(view.edges.length<fullCount?" · 画布已限边":"");
-      inspect=orbitPanel({graph,analysis,side,add,button,labels,leave:leaveAnalysis,locate:jump,fit,
-        select:n=>{selected=n?capture(n):null}});
+      inspect=orbitPanel({graph,analysis,side,add,button,labels,readDetail,visit,resetTrail,backButton,leave:leaveAnalysis,locate:jump,fit,
+        select:n=>{smooth.stop();selected=n?capture(n):null}});
     }else if(selected)restore();
     else if(result.filtered){results();fit()}
     else if(!view.nodes.length)show(null,true);
@@ -558,7 +674,7 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
   }
   function results(){showList(result.hits,"匹配文献")}
   function showList(items,title){
-    smooth.stop();selected=null;side.hidden=false;side.replaceChildren();side.scrollTop=0;
+    resetTrail();smooth.stop();selected=null;side.hidden=false;side.replaceChildren();side.scrollTop=0;
     cy.elements().removeClass("dim hot located found");cy.resize();
     button(side,"×",()=>show(null),"close");
     const heading=add(side,"h2",title+" · "+items.length);
@@ -647,15 +763,18 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
   }
   function jump(n){locate(n.data("libraryID"),n.data("key")).catch(e=>add(side,"p",String(e)))}
   function chips(ids){for(const id of ids)add(side,"span",labels.get(id),"chip")}
-  function row(n,prefix=""){button(side,prefix+(n.data("title")||n.data("label")),()=>{show(n);cy.center(n)},"row")}
-  function show(el,list=false){
+  function row(n,prefix=""){button(side,prefix+(n.data("title")||n.data("label")),()=>show(n),"row")}
+  function show(el,list=false,back=null){
+    if(el)visit(el.id(),entry=>show(el,false,entry),back);
+    else resetTrail();
     smooth.stop();
     selected=el?.isNode()?capture(el):null;
-    tip.hidden=true;side.replaceChildren();side.hidden=!el&&!list;
+    tip.hidden=true;side.replaceChildren();side.scrollTop=0;side.hidden=!el&&!list;
     cy.elements().removeClass("dim hot located found");
     if(!el)cy.resize();
     if(side.hidden)return;
     button(side,"×",()=>show(null),"close");
+    if(el)backButton();
     if(!el){
       const emptyMessage=starsOnly?"当前时间范围内没有收藏。点击顶部收藏按钮返回全部论文。":!result.months?"当前分类没有直接收录的文献":"该时间段没有匹配文献，请扩大范围或选择全部时间。";
       if(keyword){
@@ -667,7 +786,8 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
     cy.resize();
     if(el.isNode()){
       cy.elements().difference(el.closedNeighborhood()).addClass("dim");el.addClass("hot");
-      cy.center(el);
+      const pos=el.position();
+      cy.pan({x:cy.width()/2-pos.x*cy.zoom(),y:cy.height()/2-pos.y*cy.zoom()});
       el.connectedEdges().addClass("hot");
       if(el.data("kind")==="keyword"){
         add(side,"small",el.data("count")>1?"共享关键词":"关键词");add(side,"h2",el.data("label"));
@@ -687,12 +807,13 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{},actionsAPI={})
       }
       add(side,"small",el.data("caption"));add(side,"h2",el.data("title"));
       button(side,"在 Zotero 中定位",()=>jump(el),"primary");
+      readDetail(el,back);
       add(side,"h3","标签 · "+el.data("tagIDs").length);chips(el.data("tagIDs"));
       add(side,"h3",(mixed?"直接关联":"关联文献")+" · "+el.degree());
       el.connectedEdges().sort((a,b)=>b.data("weight")-a.data("weight")).forEach(e=>{
         const other=e.source().same(el)?e.target():e.source();
         if(other.data("kind")==="keyword")row(other);
-        else button(side,Math.round(100*e.data("weight"))+"% · "+other.data("title"),()=>show(e),"row");
+        else row(other,Math.round(100*e.data("weight"))+"% · ");
       });
     }else{
       if(keyword||el.data("relation")==="keyword"){

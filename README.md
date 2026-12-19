@@ -1,13 +1,23 @@
 # Zotero-PaperOrbit
 An interactive, physics-based knowledge graph plugin for Zotero. Explore connections between papers and keywords through dynamic visualization.
 
-[下载 v1.5.1 安装包](./dist/paper-map-1.5.1.xpi)
+[下载 v1.7.1 安装包](./dist/paper-map-1.7.1.xpi)
 
-## 论文星轨 · 文献关系图谱 1.5.1
+## 论文星轨 · 文献关系图谱 1.7.1
 
 ## 安装与更新
 
-在 Zotero 的「工具 → 插件」中打开齿轮菜单，选择从文件安装，选中 paper-map-1.5.1.xpi。旧版可直接覆盖。已有图谱窗口请关闭后重新打开。本地发行包没有自动更新服务，清单中的 example.invalid 是占位地址。已在 Windows Zotero 10.0.11 验证，清单允许 10.0.11 至 10.x。
+在 Zotero 的「工具 → 插件」中打开齿轮菜单，选择从文件安装，选中 paper-map-1.7.1.xpi。旧版可直接覆盖。已有图谱窗口请关闭后重新打开。本地发行包没有自动更新服务，清单中的 example.invalid 是占位地址。已在 Windows Zotero 10.0.11 验证，清单允许 10.0.11 至 10.x。
+
+## 论文详情与返回
+
+点击论文节点可在侧栏阅读摘要和子笔记的文字，也可定位 Zotero 原笔记。点击关联论文标题会居中并高亮目标论文。点击「← 返回」可逐级回看，点击连线仍可查看关联依据。桥梁分析中也能逐级返回，并恢复之前的局部图谱。
+
+## 关联空白
+
+点击「关联空白」，查看最多 20 组有共同邻居、但未在当前分类中共同出现的关键词。展开共同关键词，可分别查看两侧的支撑论文并跳转 Zotero。时间、收藏和聚焦筛选限定共同邻居的统计范围，排除已知组合时仍检查整个分类。
+
+推荐指数综合共同邻居数、Adamic–Adar 和资源分配指数。三项各除以本次最高值，等权平均后换算为百分制。结果只反映个人分类中的标签记录，不能证明外部研究尚未涉及该组合。
 
 ## 桥梁分析
 
@@ -61,4 +71,4 @@ An interactive, physics-based knowledge graph plugin for Zotero. Explore connect
 
 ## 源码与复测
 
-解压源码包，使用 Node.js 24 和 Python 3。从根目录运行 node build.mjs 构建 XPI。运行 node --test tests/graph.test.mjs tests/*.cjs 复测。tests/smoke.ps1 用于 Windows 隔离测试，通过 -ZoteroExe 参数指定 Zotero 可执行文件路径，首次测试进程退出后再运行一次验证重启。本版测试结果见 [tests/release-1.5.1.json](tests/release-1.5.1.json)。随包包含 Cytoscape.js 3.33.1 及其许可证。
+解压源码包，使用 Node.js 24 和 Python 3。从根目录运行 node build.mjs 构建 XPI。运行 node --test tests/graph.test.mjs tests/*.cjs 复测。tests/smoke.ps1 用于 Windows 隔离测试，通过 -ZoteroExe 参数指定 Zotero 可执行文件路径，首次测试进程退出后再运行一次验证重启。本版测试结果见 [tests/release-1.7.1.json](tests/release-1.7.1.json)。随包包含 Cytoscape.js 3.33.1 及其许可证。

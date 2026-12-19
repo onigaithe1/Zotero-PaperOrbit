@@ -122,7 +122,7 @@ async function orbitAnalyze(view,checkpoint){
   return {byID,ranked,communities:[...communities.values()],isolates:rows.filter(r=>!r.community).length};
 }
 
-function orbitPanel({graph,analysis,side,add,button,labels,leave,locate,select,fit}){
+function orbitPanel({graph,analysis,side,add,button,labels,leave,locate,select,fit,readDetail,visit,resetTrail,backButton}){
   const {byID,ranked,communities,isolates}=analysis;
   let limit=5,display="rank";
   const palette=["#62afff","#58d2ac","#f4a35e","#bd93ff","#f48eac","#e3d269","#6cd8e7"];
@@ -156,7 +156,7 @@ function orbitPanel({graph,analysis,side,add,button,labels,leave,locate,select,f
     h.style.color=c.color;
   }
   function ranking(){
-    select(null);decorate();clear("桥梁分析");
+    resetTrail();select(null);decorate();clear("桥梁分析");
     const controls=add(side,"div","","filterbar");
     for(const [text,n] of [["前 5",5],["前 10",10],["社区分布",0]]){
       button(controls,text,()=>{display=n?"rank":"groups";if(n)limit=n;ranking()},n?display==="rank"&&limit===n?"active":"":display==="groups"?"active":"");
@@ -188,14 +188,20 @@ function orbitPanel({graph,analysis,side,add,button,labels,leave,locate,select,f
     add(side,"p","社区名称取自高频标签。金圈标记入榜论文，粗线表示其跨社区关联。得分仅供当前图谱内比较。");
     fit();
   }
-  function detail(r){
+  function detail(r,back=null){
+    let local=false;
+    visit(r.node.id,entry=>{
+      detail(r,entry);
+      if(local)side.querySelector(".bridge-local").click();
+    },back);
     decorate();clear(candidates.has(r.node.id)?"桥梁依据":"社区关联");
     const n=graph.getElementById(r.node.id);
     select(n);
     const group=n.closedNeighborhood();
     graph.elements().difference(group).addClass("dim");
     n.addClass("located");
-    graph.center(n);
+    graph.resize();graph.center(n);
+    backButton();
     button(side,"← 返回分析",ranking);
     add(side,"h2",r.node.title);
     if(r.community)section(r.community);
@@ -204,15 +210,15 @@ function orbitPanel({graph,analysis,side,add,button,labels,leave,locate,select,f
     add(side,"p","邻居分布在 "+r.neighbors.size+" 个社区，其中跨社区论文 "+r.cross+" 篇。");
     if(candidates.has(r.node.id))add(side,"p","得分贡献　"+r.metrics.map((x,i)=>(x*[50,30,20][i]).toFixed(1)).join(" + ")+"（各项除以图内最大值）");
     const bar=add(side,"div","","filterbar");
-    let local=false;
     const localBtn=button(bar,"查看局部图谱",()=>{
       local=!local;
       const localNodes=group.nodes();
       graph.elements().difference(group.union(localNodes.edgesWith(localNodes))).toggleClass("bridgeHide",local);
       localBtn.textContent=local?"返回全图":"查看局部图谱";
       graph.fit(local?localNodes:graph.nodes(),45);
-    },"primary");
+    },"primary bridge-local");
     button(bar,"打开原条目",()=>locate(n));
+    readDetail(n,back);
     for(const [c,links] of r.neighbors){
       section(c);
       add(side,"small",(c===r.community?"本社区":"跨社区")+" · "+links.length+" 篇");

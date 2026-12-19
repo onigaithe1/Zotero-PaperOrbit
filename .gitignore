@@ -1,8 +1,10 @@
 /smokeC/
 /PLAN.md
 /DEVELOPMENT.md
+/PaperOrbit-功能说明书-*.md
 /dist/*
 !/dist/paper-map-1.5.1.xpi
+!/dist/paper-map-1.7.1.xpi
 /stage-a/*
 !/stage-a/plugin/
 /stage-a/plugin/*
