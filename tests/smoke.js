@@ -20,7 +20,7 @@ async function check(){
  const c=new Zotero.Collection();c.name="示例";await c.saveTx();
  const ids=[];
  for(const [title,tags] of [["A",["VAE","SS"]],["B",["VAE"]],["C",[]]]){
-  const i=new Zotero.Item("journalArticle");i.setField("title",title);i.setCreators([{creatorType:"author",lastName:"Li",firstName:"M"}]);i.setField("date","2024");for(const t of tags)i.addTag(t);i.addToCollection(c.id);await i.saveTx();ids.push(i.id);
+  const i=new Zotero.Item("journalArticle");i.setField("title",title);if(title==="B"){i.setField("publicationTitle","Graph Journal");i.setField("DOI","10.1234/sample");}i.setCreators([{creatorType:"author",lastName:"Li",firstName:"M"}]);if(title!=="C")i.setField("date",title==="B"?"2024":new Date().toLocaleDateString("sv-SE"));for(const t of tags)i.addTag(t);i.addToCollection(c.id);await i.saveTx();ids.push(i.id);
  }
  await p.collectionsView.selectCollection(c.id);
  await p.selectItem(ids[0]);
@@ -34,9 +34,84 @@ async function check(){
  let w;
  await wait(()=>{const en=Services.wm.getEnumerator(null);while(en.hasMoreElements()){const x=en.getNext();if(x.paperGraph){w=x;return true}}});
  result.defaultMixed=w.document.querySelector(".view-toggle")?.textContent==="论文 + 关键词"&&w.paperGraph.nodes().length===4&&w.paperGraph.edges().length===3;
- const trigger=w.document.querySelector(".view-toggle"),menuBox=w.document.querySelector(".view-menu");
+ const period=w.document.querySelector(".period-toggle");
+ function hit(el){
+   const r=el.getBoundingClientRect();
+   const target=w.document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+   if(target!==el)throw Error("Blocked control "+el.textContent+" by "+target?.localName);
+   target.click();
+ }
+ function range(months){
+   hit(period);
+   const panel=w.document.querySelector("#paper-orbit-period");
+   if(panel.hidden)throw Error("Period menu did not open");
+   hit(panel.querySelector('[data-months="'+months+'"]'));
+   if(!panel.hidden||period.value!==String(months))throw Error("Period selection failed");
+ }
+ range(12);range(24);range(36);
+ range(6);
+ result.period=w.paperGraph.nodes().length===1&&w.paperGraph.nodes()[0].data("title")==="A"&&w.paperGraph.edges().length===0;
+ range(0);
+ result.period=result.period&&w.paperGraph.nodes().length===4;
+ const doc=w.document,advanced=doc.querySelector(".advanced"),openFilter=doc.querySelector(".filter-toggle");
+ const search=advanced.querySelector("input"),commit=advanced.querySelector(".primary");
+ hit(doc.querySelector(".paper-list"));
+ const paperSearch=doc.querySelector(".paper-search input");
+ function searchPapers(q){
+   paperSearch.value=q;paperSearch.dispatchEvent(new w.Event("input",{bubbles:true}));
+   return w.paperGraph.nodes(".found").length;
+ }
+ result.search=searchPapers("li 2024 GRAPH 1234/sam")===1&&doc.querySelector(".result.found").textContent.includes("B")&&searchPapers("vae")===2&&searchPapers("missingterm")===0&&!doc.querySelector(".result:not([hidden])")&&searchPapers("")===0&&doc.querySelectorAll(".result:not([hidden])").length===3;
+ hit(doc.querySelector(".paper-list"));
+ const launch=doc.querySelector(".bridge-launch");
+ hit(launch);await wait(()=>doc.querySelector("aside").textContent.includes("个社区"));
+ result.bridgeEmpty=doc.querySelector("aside").textContent.includes("0 篇候选");
+ hit(launch);
+ const favorites=doc.querySelector(".stars");
+ const findA=()=>w.paperGraph.nodes().filter(n=>n.data("title")==="A")[0];
+ const aNode=findA(),point=aNode.renderedPosition(),frame=w.paperGraph.container().getBoundingClientRect();
+ for(const type of ["mousedown","mouseup"])doc.querySelector("section canvas").dispatchEvent(new w.MouseEvent(type,{button:2,buttons:type==="mousedown"?2:0,bubbles:true,clientX:frame.left+point.x,clientY:frame.top+point.y}));
+ hit(doc.querySelector(".paper-popup button"));
+ await wait(()=>favorites.textContent.includes("1"));
+ const stored=Zotero.Items.get(ids[0]);
+ result.star=stored.hasTag("/star")&&doc.querySelectorAll(".star-layer span").length===1;
+ hit(favorites);
+ result.neighbors=w.paperGraph.nodes('[kind="paper"]').length===2&&w.paperGraph.edges().length===3;
+ hit(favorites);
+ findA().emit("tap");
+ doc.dispatchEvent(new w.KeyboardEvent("keydown",{key:"s",bubbles:true}));
+ await wait(()=>favorites.textContent.includes("0"));
+ result.unstar=!stored.hasTag("/star")&&stored.hasTag("VAE")&&stored.hasTag("SS")&&!doc.querySelector(".star-layer span");
+ w.paperGraph.emit("tap");
+ const term=w.paperGraph.getElementById("t:vae"),pt=term.renderedPosition(),bounds=w.paperGraph.container().getBoundingClientRect();
+ for(const type of ["mousedown","mouseup"])doc.querySelector("section canvas").dispatchEvent(new w.MouseEvent(type,{button:2,buttons:type==="mousedown"?2:0,bubbles:true,clientX:bounds.left+pt.x,clientY:bounds.top+pt.y}));
+ const popup=doc.querySelector(".keyword-popup");
+ result.context=!popup.hidden;
+ hit(popup.querySelector("button"));
+ result.context=result.context&&advanced.querySelector(".tokens").textContent.includes("VAE");
+ hit(commit);
+ result.highlightFilter=w.paperGraph.nodes(".match").length===2&&doc.querySelectorAll("aside .result").length===2;
+ hit(doc.querySelector("aside .result"));
+ result.located=w.paperGraph.nodes(".located").length===1;
+ hit(openFilter);hit(advanced.querySelectorAll(".plus")[2]);search.value="ss";search.dispatchEvent(new w.Event("input"));
+ hit(advanced.querySelector(".suggest button"));
+ hit(advanced.querySelectorAll(".filterbar")[0].lastElementChild);hit(commit);
+ result.focusFilter=w.paperGraph.nodes('[kind="paper"]').length===1&&doc.querySelector("aside .result").textContent.includes("B");
+ doc.querySelectorAll("#paper-orbit-views button")[2].click();
+ hit(doc.querySelector("aside .result"));
+ result.keyLocate=w.paperGraph.getElementById("t:vae").hasClass("located");
+ doc.querySelector("aside .result").dispatchEvent(new w.MouseEvent("dblclick",{bubbles:true}));
+ await wait(()=>p.getSelectedItems()[0]?.id===ids[1]);
+ result.resultJump=true;
+ await p.selectItem(ids[0]);
+ doc.querySelectorAll("#paper-orbit-views button")[1].click();
+ range(6);result.noMatches=w.paperGraph.nodes().length===0;
+ range(0);hit(openFilter);hit(advanced.querySelector(".primary").previousElementSibling);
+ result.resetFilter=w.paperGraph.nodes().length===4;
+ result.filters=result.keyLocate&&result.resultJump&&result.context&&result.highlightFilter&&result.located&&result.focusFilter&&result.noMatches&&result.resetFilter;
+ const trigger=w.document.querySelector(".view-toggle"),menuBox=w.document.querySelector("#paper-orbit-views");
  const buttons=menuBox.querySelectorAll("button");
- result.dropdown=menuBox.hidden&&buttons.length===4&&w.document.querySelectorAll("header button").length===3;
+ result.dropdown=menuBox.hidden&&buttons.length===4&&w.document.querySelectorAll("header button").length===7;
  trigger.click();result.dropdown=result.dropdown&&!menuBox.hidden;
  buttons[0].click();result.dropdown=result.dropdown&&menuBox.hidden&&trigger.textContent==="论文";
  const surface=w.document.querySelector("section canvas");
@@ -157,7 +232,7 @@ async function check(){
  panel.querySelector(".primary").click();
  const empty=new Zotero.Collection();empty.name="空分类";await empty.saveTx();
  await p.collectionsView.selectCollection(empty.id);
- menu.doCommand();
+ btn.click();
  await wait(()=>w.closed);
  let other;
  await wait(()=>{const en=Services.wm.getEnumerator(null);while(en.hasMoreElements()){const x=en.getNext();if(x!==w&&x.paperGraph){other=x;return true}}});
@@ -172,24 +247,39 @@ async function check(){
  await wait(()=>entries()===0&&toolbar().length===0&&other.closed);
  result.disabled=true;
  await plugin.enable();
- await wait(()=>entries()===1&&toolbar().length===1);
- result.enabled=entries();
- result.pass=result.zoom&&result.dropdown&&result.rightPan&&result.leftStill&&result.defaultMixed&&result.pass&&result.toolbar&&result.startMenus===1&&result.enabled===1;
+ await wait(()=>entries()===0&&toolbar().length===1);
+ result.enabled=toolbar().length;
+ result.pass=result.bridgeEmpty&&result.star&&result.neighbors&&result.unstar&&result.search&&result.filters&&result.period&&result.zoom&&result.dropdown&&result.rightPan&&result.leftStill&&result.defaultMixed&&result.pass&&result.toolbar&&result.startMenus===0&&result.enabled===1;
  if(!result.restarted){
    result.performance=[];
    for(const size of [100,500])for(const dense of [false,true]){
      const win=m.openDialog("about:blank","paperBench","chrome,dialog=no,resizable,width=1100,height=720");
      try{
        await Zotero.Promise.delay(300);
-       for(const file of ["cytoscape.min.js","graph.js","view.js"])Services.scriptloader.loadSubScript(uri+file,win);
+       for(const file of ["cytoscape.min.js","graph.js","filter.js","bridge.js","view.js"])Services.scriptloader.loadSubScript(uri+file,win);
        const papers=win.JSON.parse(JSON.stringify(Array.from({length:size},(_,i)=>({
          key:String(i),libraryID:1,title:"Paper "+i,author:"Test",year:"2025",
          tags:[{tag:"G"+Math.floor(i/8)},{tag:dense?"common":"T"+(i%80)}]
        }))));
+       if(size===100&&!dense){
+         const demo=win.JSON.parse(JSON.stringify(Array.from({length:9},(_,i)=>({key:String(i),libraryID:1,title:"P"+i,tags:(i===4?["X","Y"]:i<4?["L",...(i===3?["X"]:[])]:["R",...(i===5?["Y"]:[])]).map(tag=>({tag}))}))));
+         win.renderGraph("Bridge",demo,()=>Promise.resolve());
+         const bd=win.document;
+         bd.querySelector(".bridge-launch").click();
+         await wait(()=>bd.querySelector(".bridge-row"));
+         result.bridge=win.paperGraph.nodes(".bridgeWinner").length>0&&win.paperGraph.edges(".bridgeCross").length>0;
+         bd.querySelector(".bridge-row").click();
+         result.bridge=result.bridge&&bd.querySelector("aside").textContent.includes("参与系数");
+         bd.querySelector("aside .primary").click();
+         result.bridge=result.bridge&&win.paperGraph.nodes(".bridgeHide").length>0;
+         bd.querySelector(".bridge-launch").click();
+         result.pass=result.pass&&result.bridge;
+         win.paperGraph.destroy();bd.body.replaceChildren();
+       }
        const start=Date.now(),raw=win.indexPapers(papers)().edges.length;
        const graphMs=Date.now()-start,t=Date.now();
        win.renderGraph("Benchmark",papers,()=>Promise.resolve());
-       win.document.querySelector(".view-menu button").click();
+       win.document.querySelector("#paper-orbit-views button").click();
        const g=win.paperGraph;
        g.nodes()[0].emit("tap");
        const interactive=win.document.querySelector("aside").textContent.includes("Paper 0");

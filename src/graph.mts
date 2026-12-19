@@ -45,7 +45,7 @@ export function indexPapers(items: readonly Paper[]) {
     for (const raw of tags) {
       const label = (typeof raw === "string" ? raw : raw.tag).trim()
       const norm = label.toLowerCase()
-      if (!norm || norm === "/read" || norm === "/unread") continue
+      if (!norm || norm === "/read" || norm === "/unread" || norm === "/star") continue
       const tag = "t:" + norm
       if (!labels.has(tag)) {
         labels.set(tag, label)

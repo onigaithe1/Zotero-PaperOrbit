@@ -55,3 +55,10 @@ test("空分类、无标签、单篇及分类隔离",()=>{
   assert.equal(indexPapers([paper("X",["a","b"])])("keyword").edges.length,1)
   assert.equal(graph().edges.length,3)
 })
+
+test("收藏标签不产生关联或关键词",()=>{
+  const g=indexPapers([paper("A",["/star"]),paper("B",["/star","VAE"])])
+  assert.equal(g().edges.length,0)
+  assert.equal(g("keyword").nodes.length,1)
+  assert.equal(g("mixed").edges.length,1)
+})

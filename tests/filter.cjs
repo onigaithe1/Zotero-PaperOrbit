@@ -1,0 +1,15 @@
+const {readFileSync}=require("node:fs"),assert=require("node:assert/strict")
+const {makeCatalog,matchesTerms}=new Function(readFileSync("plugin/filter.js","utf8")+";return {makeCatalog,matchesTerms}")()
+const papers=["Fault Diagnosis,VAE,Multirate, vae ,/read","Fault Diagnosis,Transformer","VAE,Soft Sensor","Fault Diagnosis,VAE,Transformer","Multirate,Soft Sensor"].map((s,i)=>({key:"ABCDE"[i],libraryID:1,tags:s.split(",").map(tag=>({tag}))}))
+const {terms,tags}=makeCatalog(papers)
+assert.equal(terms.get("vae").count,3)
+assert.ok(!terms.has("/read"))
+function run(and=[],or=[],not=[]){
+ return [...tags].filter(([,keys])=>matchesTerms(keys,{and,or,not})).map(([k])=>k.at(-1)).join("")
+}
+assert.equal(run(["fault diagnosis","vae"]),"AD")
+assert.equal(run([],["multirate","soft sensor"]),"ACE")
+assert.equal(run(["fault diagnosis"],[],["transformer"]),"A")
+assert.equal(run(["fault diagnosis"],["vae","transformer"],["multirate"]),"BD")
+assert.equal(run(),"ABCDE")
+assert.equal(run(["vae"],[],["vae"]),"")

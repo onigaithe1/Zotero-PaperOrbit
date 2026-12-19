@@ -1,5 +1,4 @@
 var base, graphWindow;
-const menuID = "paper-map-open";
 function install(){}
 function uninstall(){}
 function startup({rootURI}) {
@@ -12,14 +11,6 @@ function onMainWindowLoad({window}) {
     Zotero.logError(e);
     Zotero.alert(window,"文献关系图谱",String(e));
   });
-  const menu = d.getElementById("menu_ToolsPopup");
-  if (menu && !d.getElementById(menuID)) {
-    const item = d.createXULElement("menuitem");
-    item.id = menuID;
-    item.setAttribute("label","文献关系图谱…");
-    item.addEventListener("command",launch);
-    menu.appendChild(item);
-  }
   const anchor = d.getElementById("zotero-tb-note-add");
   if (!anchor || d.getElementById("paper-orbit-button")) return;
   const button = d.createXULElement("toolbarbutton");
@@ -36,7 +27,6 @@ function onMainWindowLoad({window}) {
   anchor.after(button);
 }
 function onMainWindowUnload({window}) {
-  window.document.getElementById(menuID)?.remove();
   window.document.getElementById("paper-orbit-button")?.remove();
 }
 function shutdown() {
@@ -49,13 +39,18 @@ async function openGraph(main) {
   const items = collection.getChildItems().filter(i => i.isRegularItem() && !i.deleted);
   const papers = items.map(i => ({
     author:i.getCreators()[0]?.lastName || "", key:i.key, libraryID:i.libraryID, title:i.getField("title") || "无标题",
-    year:i.getField("date","",true)?.match(/\d{4}/)?.[0] || "", tags:i.getTags()
+    creators:i.getCreators().map(c=>[c.firstName,c.lastName].filter(Boolean).join(" ")),
+    journal:i.getField("publicationTitle")||i.getField("proceedingsTitle")||i.getField("bookTitle"),
+    doi:i.getField("DOI"),
+    published:i.getField("date",false,true)?.slice(0,10) || "",
+    year:i.getField("date",false,true)?.match(/^(?!0000)\d{4}/)?.[0] || "", starred:i.hasTag("/star"),
+    tags:i.getTags().filter(t=>t.tag.trim().toLowerCase()!=="/star")
   }));
   if (graphWindow && !graphWindow.closed) graphWindow.close();
   const w = graphWindow = main.openDialog("about:blank","paperMap","chrome,dialog=no,resizable,width=1100,height=720");
   await Zotero.Promise.delay(250);
   if (w.closed) return;
-  for (const file of ["cytoscape.min.js","graph.js","view.js"]) {
+  for (const file of ["cytoscape.min.js","graph.js","filter.js","bridge.js","view.js"]) {
     Services.scriptloader.loadSubScript(base+file,w);
   }
   const pref="extensions.paperMap.physics";
@@ -64,5 +59,24 @@ async function openGraph(main) {
     if (!item || item.deleted || main.closed) throw new Error("条目已删除或主窗口已关闭，请重新打开图谱。");
     await pane.selectItem(item.id);
     main.focus();
-  },Services.prefs.getStringPref(pref,"{}"),value=>Services.prefs.setStringPref(pref,value));
+  },Services.prefs.getStringPref(pref,"{}"),value=>Services.prefs.setStringPref(pref,value),{
+    async saveStar(libraryID,key,enabled){
+      const item=await Zotero.Items.getByLibraryAndKeyAsync(libraryID,key);
+      if(!item||item.deleted)throw new Error("条目已删除，请重新打开图谱");
+      if(!item.isEditable())throw new Error("当前文献没有编辑权限");
+      if(item.hasTag("/star")===enabled)return;
+      const before=item.getTags();
+      try{
+        if(enabled)item.addTag("/star");else item.removeTag("/star");
+        await item.saveTx();
+      }catch(error){
+        item.setTags(before);
+        throw error;
+      }
+    },
+    copyTitle(title){
+      Components.classes["@mozilla.org/widget/clipboardhelper;1"]
+        .getService(Components.interfaces.nsIClipboardHelper).copyString(title);
+    }
+  });
 }
