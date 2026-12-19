@@ -1,0 +1,12 @@
+/smokeC/
+/PLAN.md
+/dist/*
+!/dist/paper-map-1.0.0.xpi
+/stage-a/*
+!/stage-a/plugin/
+/stage-a/plugin/*
+!/stage-a/plugin/LICENSE
+!/stage-a/plugin/cytoscape.min.js
+/tests/stage-*.json
+node_modules/
+.env*

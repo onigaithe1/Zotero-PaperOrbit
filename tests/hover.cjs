@@ -1,0 +1,23 @@
+const cyto=require("../stage-a/plugin/cytoscape.min.js"),fs=require("fs"),assert=require("node:assert/strict")
+const code=fs.readFileSync("plugin/view.js","utf8")
+const style=new Function("keyword","mixed","return "+code.split("style:[")[1].split("]});")[0].replace(/^/,"[")+"]")(false,false)
+const cy=cyto({headless:true,styleEnabled:true,style,elements:[{data:{id:"a",size:20,tint:"#d2d4dd",caption:"A"}},{data:{id:"b",size:20,tint:"#d2d4dd",caption:"B"}},{data:{source:"a",target:"b",weight:.5}}]})
+const a=cy.nodes()[0],b=cy.nodes()[1],color=()=>a.style("background-color")
+const wait=ms=>new Promise(r=>setTimeout(r,ms))
+async function check(){
+ const start=color();b.style("opacity")
+ a.addClass("hoverNear hoverFocus");b.addClass("hoverAway");cy.edges().addClass("hoverNear")
+ color();b.style("opacity");await wait(135)
+ const mid=color(),alpha=Number(b.style("opacity"))
+ color();b.style("opacity");await wait(260)
+ const end=color()
+ console.log(start,mid,end,alpha)
+ assert.ok(mid!==start&&mid!==end&&alpha<1&&alpha>.16)
+ cy.elements().removeClass("hoverFocus hoverNear hoverAway")
+ color();b.style("opacity");await wait(400)
+ assert.equal(color(),start)
+ a.addClass("hoverNear hoverFocus");color();b.style("opacity");await wait(65);a.removeClass("hoverNear hoverFocus")
+ color();b.style("opacity");await wait(430);assert.equal(color(),start)
+}
+check().finally(()=>cy.destroy())
+
