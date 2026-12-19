@@ -33,12 +33,26 @@ async function check(){
  btn.click();
  let w;
  await wait(()=>{const en=Services.wm.getEnumerator(null);while(en.hasMoreElements()){const x=en.getNext();if(x.paperGraph){w=x;return true}}});
- result.defaultMixed=w.document.querySelector("header button.active")?.textContent==="论文 + 关键词"&&w.paperGraph.nodes().length===4&&w.paperGraph.edges().length===2;
+ result.defaultMixed=w.document.querySelector("header button.active")?.textContent==="论文 + 关键词"&&w.paperGraph.nodes().length===4&&w.paperGraph.edges().length===3;
  w.document.querySelector("header button").click();
  const surface=w.document.querySelector("section canvas");
  function mouse(type,button,buttons,x){
    return surface.dispatchEvent(new w.MouseEvent(type,{button,buttons,clientX:x,clientY:80,bubbles:true,cancelable:true,view:w}));
  }
+ const g0=w.paperGraph,z0=g0.zoom(),zoomRect=g0.container().getBoundingClientRect();
+ const nativeZoom=w.requestAnimationFrame;let tickZoom,clock=w.performance.now();
+ w.requestAnimationFrame=fn=>{tickZoom=fn;return 1};
+ function advanceZoom(n){while(n--&&tickZoom){const fn=tickZoom;tickZoom=null;fn(clock+=17)}}
+ const anchor=()=> (120-zoomRect.left-g0.pan().x)/g0.zoom();
+ const initialAnchor=anchor();
+ surface.dispatchEvent(new w.WheelEvent("wheel",{bubbles:true,cancelable:true,clientX:120,clientY:110,deltaY:-100}));
+ const immediate=g0.zoom();advanceZoom(3);const partial=g0.zoom();advanceZoom(45);
+ const finalZoom=g0.zoom();
+ result.zoom=immediate===z0&&partial>z0&&partial<finalZoom&&Math.abs(anchor()-initialAnchor)<.01;
+ w.document.querySelectorAll("header button")[4].click();advanceZoom(3);
+ const midway=g0.zoom();advanceZoom(45);
+ result.buttonsZoom=midway<finalZoom&&midway>g0.zoom();
+ w.requestAnimationFrame=nativeZoom;
  const startX=w.paperGraph.pan().x;
  mouse("mousedown",2,2,20);mouse("mousemove",0,2,80);mouse("mousemove",0,2,110);mouse("mouseup",2,0,110);
  result.rightPan=Math.abs(w.paperGraph.pan().x-startX-90)<.01&&!mouse("contextmenu",2,0,110);
@@ -84,11 +98,18 @@ async function check(){
  cy.edges()[0].emit("tap");buttons[1].click();
  const mix=w.paperGraph;
  await Zotero.Promise.delay(250);result.visibility=w.document.visibilityState;result.mixPull=await tug(mix);
- result.highlight=mix.nodes(".hot").length===3&&mix.edges(".hot").length===2;
+ const neutral=g=>!g.elements(".hot,.dim,.hoverNear,.hoverFocus,.hoverAway").length;
+ result.highlight=neutral(mix);
+ const edge=mix.edges('[relation="paper"]')[0];
+ edge.emit("mouseover");result.highlight=result.highlight&&neutral(mix);
+ edge.emit("mouseout");edge.emit("tap");
+ result.highlight=result.highlight&&neutral(mix)&&side.textContent.includes("50.0%");
+ mix.nodes('[kind="paper"]')[0].emit("tap");
+ result.highlight=result.highlight&&mix.nodes(".hot").length===1&&mix.edges(".hot").length===2;
  result.mixHover=hoverTest(mix,mix.getElementById("t:vae"));
  result.mixed=[mix.nodes().length,mix.edges().length];
  mix.getElementById("t:vae").emit("tap");
- result.pass=result.pass&&result.caption==="Li, 2024"&&result.mixed.join()==="4,2"&&side.textContent.includes("共享关键词");
+ result.pass=result.pass&&result.caption==="Li, 2024"&&result.mixed.join()==="4,3"&&side.textContent.includes("共享关键词");
  buttons[2].click();
  result.keyword=w.paperGraph.nodes().length===1&&w.paperGraph.nodes(".hot").length===1;
  buttons[3].click();
@@ -97,7 +118,18 @@ async function check(){
  kg.edges()[0].emit("tap");
  result.cooccur=kg.nodes().length===2&&kg.edges().length===1&&side.textContent.includes("共同出现于 1 篇论文")&&side.textContent.includes("A");
  buttons[1].click();
- result.back=w.paperGraph.nodes(".hot").length===3;
+ result.back=neutral(w.paperGraph);
+ const controls=w.document.querySelectorAll(".settings fieldset input");
+ const count=type=>w.paperGraph.edges('[relation="'+type+'"]').length;
+ const setLimit=v=>{controls[3].value=v;for(const type of ["input","change"])controls[3].dispatchEvent(new w.Event(type,{bubbles:true}))};
+ setLimit(51);
+ result.links=count("paper")===0&&count("membership")===3&&count("keyword")===0;
+ setLimit(50);controls[1].click();controls[2].click();
+ result.links=result.links&&count("paper")===1&&count("membership")===0&&count("keyword")===1;
+ controls[0].click();
+ result.links=result.links&&count("paper")===0&&controls[3].disabled;
+ controls[0].click();controls[1].click();
+ result.pass=result.pass&&result.links;
  result.pass=result.pass&&result.highlight&&result.keyword&&result.cooccur&&result.back;
  buttons[0].click();
  w.paperGraph.nodes().filter(n=>n.data("title")==="B")[0].emit("dbltap");
@@ -107,7 +139,7 @@ async function check(){
  w.paperGraph.nodes().filter(n=>n.data("title")==="C")[0].emit("dbltap");
  await wait(()=>side.textContent.includes("条目已删除"));
  result.deleted=true;
- const sliders=w.document.querySelectorAll(".settings input");
+ const sliders=w.document.querySelectorAll(".settings > label input");
  const panel=w.document.querySelector(".settings");
  buttons[buttons.length-1].click();
  const graph=w.paperGraph;
@@ -129,7 +161,7 @@ async function check(){
  let other;
  await wait(()=>{const en=Services.wm.getEnumerator(null);while(en.hasMoreElements()){const x=en.getNext();if(x!==w&&x.paperGraph){other=x;return true}}});
  result.empty=other.paperGraph.nodes().length===0&&other.document.querySelector("aside").textContent.includes("没有直接收录");
- const prefs=()=>Array.from(other.document.querySelectorAll(".settings input"),i=>i.value).join();
+ const prefs=()=>Array.from(other.document.querySelectorAll(".settings > label input"),i=>i.value).join();
  result.saved=prefs()==="145,130,80,65";
  other.document.querySelector(".settings div button:last-child").click();
  result.reset=prefs()==="100,100,100,100";
@@ -141,7 +173,7 @@ async function check(){
  await plugin.enable();
  await wait(()=>entries()===1&&toolbar().length===1);
  result.enabled=entries();
- result.pass=result.rightPan&&result.leftStill&&result.defaultMixed&&result.pass&&result.toolbar&&result.startMenus===1&&result.enabled===1;
+ result.pass=result.zoom&&result.buttonsZoom&&result.rightPan&&result.leftStill&&result.defaultMixed&&result.pass&&result.toolbar&&result.startMenus===1&&result.enabled===1;
  if(!result.restarted){
    result.performance=[];
    for(const size of [100,500])for(const dense of [false,true]){

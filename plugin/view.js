@@ -151,16 +151,54 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
     };
     input.onchange=()=>persist(JSON.stringify(options));
   }
+  const relations=add(settings,"fieldset");
+  relations.style.cssText="margin:12px 0;border:1px solid #484e59;border-radius:8px;min-width:0";
+  add(relations,"h2","混合图连线");
+  const defaults={paper:true,membership:true,keyword:false,threshold:0};
+  const checks={};
+  for(const [key,text,color] of [["paper","论文 ↔ 论文","#c0a4ff"],["membership","论文 ↔ 关键词","#55acff"],["keyword","关键词 ↔ 关键词","#55d6bb"]]){
+    const label=add(relations,"label");
+    const check=checks[key]=add(label,"input");
+    check.type="checkbox";check.style.cssText="display:inline;width:auto;margin:0 9px 0 0";
+    check.checked=options[key]=typeof initial[key]==="boolean"?initial[key]:defaults[key];
+    add(label,"span",text).style.color=color;
+    check.onchange=()=>{options[key]=check.checked;applyLinks()};
+  }
+  const limit=add(relations,"label","论文相似度下限"),value=add(limit,"output");
+  const threshold=add(limit,"input");threshold.type="range";threshold.min=0;threshold.max=100;
+  threshold.value=Number.isFinite(initial.threshold)?initial.threshold:0;
+  function readLimit(){
+    options.threshold=Number(threshold.value);
+    value.textContent=threshold.value+"%";
+    threshold.disabled=!options.paper;
+  }
+  readLimit();
+  threshold.oninput=()=>{
+    readLimit();
+    if(mixed)cy.batch(()=>cy.edges('[relation="paper"]').forEach(e=>
+      e.toggleClass("belowLimit",e.data("weight")<options.threshold/100)));
+  };
+  threshold.onchange=applyLinks;
+  function applyLinks(){
+    readLimit();persist(JSON.stringify(options));
+    if(mixed)draw("mixed");
+  }
+  add(relations,"p","仅影响论文 + 关键词视图。松开滑块后重新布局。");
+  settings.insertBefore(relations,settings.querySelector("label"));
   const actions=add(settings,"div");
   button(actions,"试弹一下",()=>physics.pulse(),"primary");
   button(actions,"恢复默认",()=>{
+    Object.assign(options,defaults);
+    for(const key in checks)checks[key].checked=defaults[key];
+    threshold.value=0;readLimit();
     for(const set of Object.values(inputs))set(100);
     persist(JSON.stringify(options));
     draw(keyword?"keyword":mixed?"mixed":"paper");
   });
   window.addEventListener("keydown",e=>{if(e.key==="Escape"&&!settings.hidden)toggle.click()});
-  function fit(){cy.resize();cy.fit(undefined,34)}
-  function zoom(f){cy.zoom({level:cy.zoom()*f,renderedPosition:{x:cy.width()/2,y:cy.height()/2}})}
+  let smooth;
+  function fit(){smooth?.stop();cy.resize();cy.fit(undefined,34)}
+  function zoom(f){smooth.by(f,{x:cy.width()/2,y:cy.height()/2})}
   function draw(mode){
     mixed=mode==="mixed";keyword=mode==="keyword";
     cy?.destroy();tip.hidden=true;side.hidden=true;side.replaceChildren();
@@ -175,11 +213,28 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
       const kept=new Set(view.nodes.map(n=>n.data.id));
       view.edges=view.edges.filter(e=>kept.has(e.data.source)&&kept.has(e.data.target));
     }
+    let reduced=false;
+    if(mixed){
+      const visible=new Set(view.nodes.map(n=>n.data.id));
+      const links=[];
+      for(const type of ["membership","paper","keyword"]){
+        if(!options[type])continue;
+        let part=type==="membership"?view.edges:dataFor(type).edges.filter(({data})=>
+          type==="paper"?data.weight>=options.threshold/100:visible.has(data.source)&&visible.has(data.target));
+        if(type!=="membership"&&part.length>4000){
+          reduced=true;
+          part=strongest(part);
+        }
+        for(const {data} of part)links.push({data:{...data,relation:type}});
+      }
+      view.edges=links;
+    }
     const fullCount=view.edges.length;
-    if(!mixed&&fullCount>4000){
+    if(!mixed&&fullCount>4000)view.edges=strongest(view.edges);
+    function strongest(edges){
       // Keep each node's strongest neighbors, including ties in stable input order.
       const rankings=new Map();
-      view.edges=view.edges.slice().sort((a,b)=>b.data.weight-a.data.weight).filter(({data})=>{
+      return edges.slice().sort((a,b)=>b.data.weight-a.data.weight).filter(({data})=>{
         let keep=false;
         for(const id of [data.source,data.target]){
           const rank=(rankings.get(id)||0)+1;
@@ -193,19 +248,24 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
     stats.textContent=keyword||mixed?count+"/"+total+" 个关键词":papers.length+" 篇 · "+view.edges.length+" 条关联";
     foot.textContent=(keyword?"连线越粗，共现论文越多 · 点击连线查看论文":mixed?"青色为关键词 · 浅灰色为论文":"点击连线查看共同标签")+
       ((mixed||keyword)&&!all?"　·　仅显示共享词及选中项":"")+"　 /　右键平移 · 左键拖节点　·　滚轮缩放";
+    if(mixed)foot.textContent="悬停或点击节点高亮　紫色 · 论文相似度 ≥ "+options.threshold+"%　 蓝色 · 标签归属　 青绿 · 关键词共现　｜　"+view.edges.length+" 条连线"+(reduced?"（密集关系仅显示各节点前 6 条的并集）":"");
     if(view.edges.length<fullCount)foot.textContent="密集图 · 各节点前 6 条强关联的并集，显示 "+view.edges.length+" / "+fullCount+" 条 · 建议缩小分类";
     for(const {data:n} of view.nodes){
       const title=n.kind==="keyword"?n.label:[authors.get(n.id),n.year].filter(Boolean).join(", ")||n.title;
       n.caption=title.length>20?title.slice(0,19)+"…":title;
     }
     arrange(view,Math.max(840,box.clientWidth),Math.max(560,box.clientHeight));
-    cy=window.paperGraph=cytoscape({container:box,elements:view,boxSelectionEnabled:false,autounselectify:true,minZoom:.03,maxZoom:4,wheelSensitivity:.24,
+    cy=window.paperGraph=cytoscape({container:box,elements:view,boxSelectionEnabled:false,autounselectify:true,minZoom:.03,maxZoom:4,userZoomingEnabled:false,
       layout:{name:"preset",positions:n=>n.data("pos"),padding:34},
       style:[
         {selector:"node",style:{"transition-property":"background-color color opacity","transition-duration":"300ms","transition-timing-function":"ease-in-out"}},
         {selector:"edge",style:{"transition-property":"line-color opacity width","transition-duration":"300ms","transition-timing-function":"ease-in-out"}},
         {selector:"node",style:{opacity:1,width:"data(size)",height:"data(size)","background-color":"data(tint)",label:"data(caption)","font-size":13,"text-margin-y":5,"text-valign":"bottom",color:"#d6d8df","text-outline-color":"#24262b","text-outline-width":2,"min-zoomed-font-size":7}},
         {selector:"edge",style:{width:keyword?"mapData(weight,1,6,1,5)":mixed?1:"mapData(weight,0,1,0.9,3)","line-color":"#9096a6","curve-style":"straight",opacity:.37}},
+        {selector:'edge[relation="membership"]',style:{width:1.3}},
+        {selector:'edge[relation="paper"]',style:{width:"mapData(weight,0,1,1,4)"}},
+        {selector:'edge[relation="keyword"]',style:{width:"mapData(weight,1,6,1,4)"}},
+        {selector:".belowLimit",style:{display:"none"}},
         {selector:".dim",style:{opacity:.12}},
         {selector:"node.hot",style:{"background-color":"#e4a4b9",color:"#fff","z-index":5}},
         {selector:"edge.hot",style:{"line-color":"#86d2c9",opacity:1,width:2}},
@@ -213,6 +273,10 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
         {selector:"edge.hoverAway",style:{opacity:.055}},
         {selector:"node.hoverNear",style:{opacity:1,"background-color":"data(tint)",color:"#f0eef9","min-zoomed-font-size":0,"z-index":7}},
         {selector:"edge.hoverNear",style:{opacity:.95,"line-color":"#9372ef",width:1.6,"z-index":6}},
+        {selector:'edge.hot[relation="membership"],edge.hoverNear[relation="membership"]',style:{"line-color":"#55acff"}},
+        {selector:'edge.hot[relation="paper"],edge.hoverNear[relation="paper"]',style:{"line-color":"#be9bff"}},
+        {selector:'edge.hot[relation="keyword"],edge.hoverNear[relation="keyword"]',style:{"line-color":"#55d6bb"}},
+        {selector:"edge.hoverAway[relation]",style:{"line-color":"#9096a6"}},
         {selector:"node.hoverFocus",style:{opacity:1,"background-color":"#8860ed",color:"#fff","min-zoomed-font-size":0,"z-index":9}}
       ]});
     physics=elasticDrag(cy,tip,options);
@@ -221,6 +285,7 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
     cy.on("tap",e=>show(e.target===cy?null:e.target));
     cy.on("dbltap","node",e=>{if(e.target.data("kind")==="paper")jump(e.target)});
     const graph=cy;
+    smooth=bindSmoothZoom(graph,box);
     bindPan(graph,box);
     let hovered=null,tooltipTimer;
     function clearHover(){
@@ -267,7 +332,7 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
   }
   function restore(){
     const direct=cy.getElementById(selected.id);
-    if(direct.length){show(direct);return}
+    if(direct.length&&!(mixed&&direct.isEdge()&&direct.data("relation")!=="membership")){show(direct);return}
     const ids=new Set([...selected.papers,...selected.tags]);
     const nodes=cy.nodes().filter(n=>ids.has(n.id()));
     const edges=cy.edges().filter(e=>ids.has(e.source().id())&&ids.has(e.target().id()));
@@ -291,8 +356,8 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
     }
     if(el.isNode()){
       if(tags.length)papers.push(...el.data("paperIDs"));else tags.push(...el.data("tagIDs"));
-    }else if(!mixed){
-      (keyword?papers:tags).push(...el.data("evidence"));
+    }else if(el.data("relation")!=="membership"){
+      (keyword||el.data("relation")==="keyword"?papers:tags).push(...el.data("evidence"));
     }
     return {id:el.id(),papers,tags,label:el.isNode()?el.data("label"):
       el.source().data("caption")+" ↔ "+el.target().data("caption")};
@@ -301,7 +366,8 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
   function chips(ids){for(const id of ids)add(side,"span",labels.get(id),"chip")}
   function row(n,prefix=""){button(side,prefix+(n.data("title")||n.data("label")),()=>{show(n);cy.center(n)},"row")}
   function show(el,list=false){
-    selected=el?capture(el):null;
+    smooth.stop();
+    selected=el?.isNode()?capture(el):null;
     tip.hidden=true;side.replaceChildren();side.hidden=!el&&!list;
     cy.elements().removeClass("dim hot");
     if(!el)cy.resize();
@@ -316,9 +382,8 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
       cy.nodes('[kind="paper"]').forEach(n=>row(n,n.data("caption")+" · "));return;
     }
     cy.resize();
-    const group=el.isNode()?el.closedNeighborhood():el.union(el.connectedNodes());
-    cy.elements().difference(group).addClass("dim");el.addClass("hot");
     if(el.isNode()){
+      cy.elements().difference(el.closedNeighborhood()).addClass("dim");el.addClass("hot");
       cy.center(el);
       el.connectedEdges().addClass("hot");
       if(el.data("kind")==="keyword"){
@@ -331,24 +396,27 @@ function renderGraph(name,papers,locate,saved="{}",persist=()=>{}){
             button(side,e.data("weight")+" 篇 · "+other.data("label"),()=>show(e),"row");
           });return;
         }
-        el.neighborhood("node").forEach(n=>row(n));return;
+        el.connectedEdges().forEach(e=>{
+          const other=e.source().same(el)?e.target():e.source();
+          if(other.data("kind")==="paper")row(other);
+          else button(side,e.data("weight")+" 篇 · "+other.data("label"),()=>show(e),"row");
+        });return;
       }
       add(side,"small",el.data("caption"));add(side,"h2",el.data("title"));
       button(side,"在 Zotero 中定位",()=>jump(el),"primary");
       add(side,"h3","标签 · "+el.data("tagIDs").length);chips(el.data("tagIDs"));
-      add(side,"h3",(mixed?"共享关键词":"关联文献")+" · "+el.degree());
+      add(side,"h3",(mixed?"直接关联":"关联文献")+" · "+el.degree());
       el.connectedEdges().sort((a,b)=>b.data("weight")-a.data("weight")).forEach(e=>{
         const other=e.source().same(el)?e.target():e.source();
-        if(mixed)row(other);
+        if(other.data("kind")==="keyword")row(other);
         else button(side,Math.round(100*e.data("weight"))+"% · "+other.data("title"),()=>show(e),"row");
       });
     }else{
-      cy.center(group);
-      if(keyword){
+      if(keyword||el.data("relation")==="keyword"){
         add(side,"small","共同出现于 "+el.data("weight")+" 篇论文");
         row(el.source());row(el.target());paperRows(el.data("evidence"));return;
       }
-      if(!mixed){
+      if(!mixed||el.data("relation")==="paper"){
         add(side,"small","标签相似度 · Jaccard");add(side,"h2",(100*el.data("weight")).toFixed(1)+"%");
         add(side,"h3","共同标签 · "+el.data("evidence").length);chips(el.data("evidence"));
       }else add(side,"h3","论文与关键词");
@@ -520,4 +588,47 @@ function bindPan(graph,box){
     stop();
     for(const [target,type,fn] of events)target.removeEventListener(type,fn,true);
   });
+}
+
+// Integrate in log space so zooming in and out feels symmetric.
+function bindSmoothZoom(graph,box){
+  let frame=0,target,anchor,last;
+  function stop(){
+    if(frame)cancelAnimationFrame(frame);
+    frame=0;
+  }
+  function tick(now){
+    const dt=Math.min(40,Math.max(1,now-last));
+    last=now;
+    const remaining=Math.log(target/graph.zoom())*Math.exp(-dt/65);
+    const done=Math.abs(remaining)<.001;
+    graph.zoom({level:done?target:target*Math.exp(-remaining),renderedPosition:anchor});
+    frame=done?0:requestAnimationFrame(tick);
+  }
+  function by(factor,point){
+    const current=graph.zoom();
+    // Reverse immediately instead of finishing queued travel.
+    const base=frame&&(target-current)*(factor-1)>0?target:current;
+    target=Math.max(graph.minZoom(),Math.min(graph.maxZoom(),base*factor));
+    anchor=point;
+    if(!frame){last=performance.now();frame=requestAnimationFrame(tick)}
+  }
+  function wheel(e){
+    e.preventDefault();e.stopImmediatePropagation();
+    if(e.buttons||!e.deltaY)return;
+    const rect=box.getBoundingClientRect();
+    const unit=e.deltaMode===1?30:e.deltaMode===2?120:1;
+    const delta=Math.max(-140,Math.min(140,e.deltaY*unit));
+    by(Math.exp(-delta*.00165),{x:e.clientX-rect.left,y:e.clientY-rect.top});
+  }
+  box.addEventListener("wheel",wheel,{capture:true,passive:false});
+  box.addEventListener("mousedown",stop,true);
+  window.addEventListener("blur",stop);
+  graph.on("destroy",()=>{
+    stop();
+    box.removeEventListener("wheel",wheel,true);
+    box.removeEventListener("mousedown",stop,true);
+    window.removeEventListener("blur",stop);
+  });
+  return {by,stop};
 }

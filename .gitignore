@@ -1,7 +1,7 @@
 /smokeC/
 /PLAN.md
 /dist/*
-!/dist/paper-map-1.0.3.xpi
+!/dist/paper-map-1.1.3.xpi
 /stage-a/*
 !/stage-a/plugin/
 /stage-a/plugin/*
