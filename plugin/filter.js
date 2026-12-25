@@ -17,8 +17,8 @@ function makeCatalog(papers){
 function matchesTerms(keys,{and,or,not}){
   return and.every(k=>keys.has(k))&&(!or.length||or.some(k=>keys.has(k)))&&!not.some(k=>keys.has(k));
 }
-function createFilter({root,head,add,button,sourcePapers,getScope,apply,openPanel}){
-  const catalog=makeCatalog(sourcePapers);
+function createFilter({root,head,add,button,sourcePapers,getScope,resolve,apply,openPanel}){
+  let catalog=makeCatalog(sourcePapers);
   const groups=[["and","必须包含","AND"],["or","包含任意","OR"],["not","排除关键词","NOT"]];
   const blank=()=>({months:0,and:[],or:[],not:[],mode:"highlight"});
   let applied=blank(),draft=blank(),preview=sourcePapers,group="and";
@@ -89,7 +89,7 @@ function createFilter({root,head,add,button,sourcePapers,getScope,apply,openPane
   }
   function candidates(){
     suggest.replaceChildren();
-    const text=query.value.trim().toLowerCase();
+    const text=resolve(query.value).toLowerCase();
     const list=[...catalog.terms.values()].filter(t=>t.key.includes(text)&&!draft[group].includes(t.key))
       .sort((a,b)=>Number(b.key===text)-Number(a.key===text)||b.count-a.count||a.label.localeCompare(b.label));
     for(const {key,label,count} of list){
@@ -105,7 +105,7 @@ function createFilter({root,head,add,button,sourcePapers,getScope,apply,openPane
   function refresh(){
     for(const [k] of groups){
       tokens[k].replaceChildren();
-      for(const key of draft[k])button(tokens[k],catalog.terms.get(key).label+" ×",()=>{
+      for(const key of draft[k])button(tokens[k],(catalog.terms.get(key)?.label||key)+" ×",()=>{
         draft[k]=draft[k].filter(v=>v!==key);refresh();
       },"chip");
     }
@@ -126,7 +126,7 @@ function createFilter({root,head,add,button,sourcePapers,getScope,apply,openPane
     panel.hidden=false;toggle.setAttribute("aria-expanded","true");choose(k);
   }
   function commit(){
-    const key=query.value.trim().toLowerCase();
+    const key=resolve(query.value).toLowerCase();
     if(key&&!catalog.terms.has(key)){
       count.textContent="请从候选中选择已有关键词";query.focus();return;
     }
@@ -161,7 +161,20 @@ function createFilter({root,head,add,button,sourcePapers,getScope,apply,openPane
   },true);
   window.addEventListener("keydown",e=>{if(e.key==="Escape")close()});
   window.addEventListener("blur",()=>{popup.hidden=true});
-  return {evaluate,context,close};
+  function refreshTerms(keep=false){
+    catalog=makeCatalog(sourcePapers);
+    if(!keep)applied={...blank(),months:applied.months};
+    close();
+  }
+  function description(){
+    const parts=[periods.get(applied.months)];
+    if(active()){
+      parts.push(applied.mode==="focus"?"聚焦":"高亮");
+      for(const [k,,op] of groups)if(applied[k].length)parts.push(op+" "+applied[k].join("、"));
+    }
+    return parts.join(" · ");
+  }
+  return {evaluate,context,close,refreshTerms,description,open};
 }
 
 // Compare only against the original seeds. A neighbor never becomes a new seed.

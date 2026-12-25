@@ -17,10 +17,19 @@ async function check(){
  result.build=plugin.version;
  result.startMenus=entries();
  result.restarted=await IOUtils.exists(PathUtils.join(path,"restart-"+plugin.version));
+ if(result.restarted||Services.prefs.getIntPref("extensions.paperMap.openCollection",0)){
+   await wait(()=>{const en=Services.wm.getEnumerator(null);while(en.hasMoreElements()){
+     const win=en.getNext();if(win.paperGraph){win.close();return true}
+   }});
+   await wait(()=>!Services.prefs.getIntPref("extensions.paperMap.openCollection",0));
+   result.restored=true;
+ }
+ if(!result.restarted)Services.prefs.clearUserPref("extensions.paperMap.dictionary");
  const c=new Zotero.Collection();c.name="示例";await c.saveTx();
+ const sampleTitle="Hierarchical Spatiotemporal Graph Network for Fault Diagnosis of Industrial Processes";
  const ids=[];
  for(const [title,tags] of [["A",["VAE","SS"]],["B",["VAE"]],["C",[]]]){
-  const i=new Zotero.Item("journalArticle");i.setField("title",title);if(title==="B"){i.setField("abstractNote","Sample abstract");i.setField("publicationTitle","Graph Journal");i.setField("DOI","10.1234/sample");}i.setCreators([{creatorType:"author",lastName:"Li",firstName:"M"}]);if(title!=="C")i.setField("date",title==="B"?"2024":new Date().toLocaleDateString("sv-SE"));for(const t of tags)i.addTag(t);i.addToCollection(c.id);await i.saveTx();ids.push(i.id);
+  const i=new Zotero.Item("journalArticle");i.setField("title",title==="C"?sampleTitle:title);if(title==="B"){i.setField("abstractNote","Sample abstract");i.setField("publicationTitle","Graph Journal");i.setField("DOI","10.1234/sample");}i.setCreators([{creatorType:"author",lastName:"Li",firstName:"M"}]);if(title!=="C")i.setField("date",title==="B"?"2024":new Date().toLocaleDateString("sv-SE"));for(const t of tags)i.addTag(t);i.addToCollection(c.id);await i.saveTx();ids.push(i.id);
  }
  const child=new Zotero.Item("note");
  child.parentID=ids[1];child.setNote("<p>Research note</p><p>Metric &amp; <b>results</b></p>");await child.saveTx();
@@ -36,13 +45,28 @@ async function check(){
  let w;
  await wait(()=>{const en=Services.wm.getEnumerator(null);while(en.hasMoreElements()){const x=en.getNext();if(x.paperGraph){w=x;return true}}});
  result.defaultMixed=w.document.querySelector(".view-toggle")?.textContent==="论文 + 关键词"&&w.paperGraph.nodes().length===4&&w.paperGraph.edges().length===3;
+ const dialog=w.document.querySelector(".dictionary");
+ const manage=()=>w.document.querySelector(".dict-launch").click();
+ const saveTerms=()=>dialog.querySelector(".dict-bar:last-child .primary").click();
+ const hasLong=()=>w.paperGraph.getElementById("t:variational autoencoder").length===1;
+ manage();
+ if(result.restarted){
+   result.dictionaryRestart=hasLong();
+   dialog.querySelector(".dict-undo").click();saveTerms();
+ }else{
+   const choice=dialog.querySelector(".dict-list input");
+   choice.click();dialog.querySelector(".dict-list + .dict-bar .primary").click();saveTerms();
+   result.dictionaryMerge=hasLong()&&Zotero.Items.get(ids[0]).hasTag("VAE");
+   manage();dialog.querySelector(".dict-undo").click();saveTerms();
+ }
+ result.dictionary=(result.restarted?result.dictionaryRestart:result.dictionaryMerge)&&!hasLong()&&w.paperGraph.getElementById("t:vae").length===1;
  const doc=w.document,advanced=doc.querySelector(".advanced"),openFilter=doc.querySelector(".filter-toggle");
  const search=advanced.querySelector("input"),commit=advanced.querySelector(".primary");
  function hit(el){
    if(advanced.contains(el))el.scrollIntoView({block:"nearest"});
    const r=el.getBoundingClientRect();
    const target=w.document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
-   if(target!==el)throw Error("Blocked control "+el.textContent+" by "+target?.localName);
+   if(!el.contains(target))throw Error("Blocked control "+el.textContent+" by "+target?.localName);
    target.click();
  }
  function range(months){
@@ -65,13 +89,49 @@ async function check(){
    paperSearch.value=q;paperSearch.dispatchEvent(new w.Event("input",{bubbles:true}));
    return w.paperGraph.nodes(".found").length;
  }
- result.search=searchPapers("li 2024 GRAPH 1234/sam")===1&&doc.querySelector(".result.found").textContent.includes("B")&&searchPapers("vae")===2&&searchPapers("missingterm")===0&&!doc.querySelector(".result:not([hidden])")&&searchPapers("")===0&&doc.querySelectorAll(".result:not([hidden])").length===3;
+ const onlyTitle=doc.querySelector(".title-only input");
+ searchPapers("Graph");
+ onlyTitle.click();
+ result.titleSearch=w.paperGraph.nodes(".found").length===1&&searchPapers("hierarchical   Spatiotemporal")===1&&doc.querySelector(".result.found").textContent.includes(sampleTitle);
+ paperSearch.dispatchEvent(new w.KeyboardEvent("keydown",{key:"Enter"}));
+ result.titleSearch=result.titleSearch&&w.paperGraph.nodes(".located").data("title")===sampleTitle&&searchPapers("Graph Journal")===0;
+ onlyTitle.click();
+ result.titleSearch=result.titleSearch&&w.paperGraph.nodes(".found").length===1;
+ const sg=w.paperGraph;
+ result.searchLinks=sg.edges(".hot").length===2&&sg.nodes(".near").length===2&&sg.nodes(".dim").length===1;
+ searchPapers("vae");
+ result.searchLinks=result.searchLinks&&sg.edges(".hot").length===3;
+ Array.from(doc.querySelectorAll(".result.found")).find(row=>row.textContent.endsWith("B")).click();
+ result.searchLinks=result.searchLinks&&sg.nodes(".found").length===1&&sg.edges(".hot").length===2;
+ searchPapers("");
+ result.searchLinks=result.searchLinks&&!sg.elements(".dim,.hot,.near,.located,.found").length;
+ result.search=result.searchLinks&&result.titleSearch&&searchPapers("li 2024 GRAPH 1234/sam")===1&&doc.querySelector(".result.found").textContent.includes("B")&&searchPapers("vae")===2&&searchPapers("missingterm")===0&&!doc.querySelector(".result:not([hidden])")&&searchPapers("")===0&&doc.querySelectorAll(".result:not([hidden])").length===3;
  hit(doc.querySelector(".paper-list"));
  const gap=doc.querySelector(".gap-launch");
+ const dashboard=doc.querySelector(".desk");
+ const graphMode=doc.querySelector(".space-graph"),insights=doc.querySelector(".space-insights");
+ const initialGraph=w.paperGraph,initialPan={...initialGraph.pan()},initialZoom=initialGraph.zoom();
+ hit(insights);
+ await wait(()=>dashboard.querySelector(".ring"));
+ result.metrics=Array.from(dashboard.querySelectorAll(".metric strong"),n=>n.textContent).join(",");
+ result.unknown=Array.from(dashboard.querySelectorAll(".year-bar")).some(b=>b.textContent.includes("年份未知"));
+ hit(dashboard.querySelector(".year-bar"));
+ result.drill=!!dashboard.querySelector(".drill .dash-line");
+ hit(dashboard.querySelector(".drill button"));
  hit(gap);
- await wait(()=>doc.querySelector("aside").textContent.includes("没有符合条件的组合"));
+ await wait(()=>dashboard.textContent.includes("没有符合条件的组合"));
  result.emptyGaps=true;
- hit(gap);
+ hit(graphMode);
+ result.workspace=result.metrics==="3,2,1,0"&&result.drill&&w.paperGraph===initialGraph&&initialGraph.zoom()===initialZoom&&initialGraph.pan().x===initialPan.x;
+ hit(insights);hit(dashboard.querySelector(".rail button"));
+ hit(dashboard.querySelectorAll(".metric")[1]);
+ hit(dashboard.querySelector(".drill .dash-line"));
+ hit(dashboard.querySelector(".drill:last-child button"));
+ result.nested=dashboard.querySelectorAll(".drill").length===1&&!dashboard.querySelector(".drill").hidden;
+ hit(dashboard.querySelector(".drill button"));
+ hit(dashboard.querySelector(".metric"));hit(dashboard.querySelector(".drill .dash-line"));
+ result.toPaper=dashboard.hidden&&w.paperGraph.nodes(".hot").length===1;
+ w.paperGraph.emit("tap");
  const launch=doc.querySelector(".bridge-launch");
  hit(launch);await wait(()=>doc.querySelector("aside").textContent.includes("个社区"));
  result.bridgeEmpty=doc.querySelector("aside").textContent.includes("0 篇候选");
@@ -103,6 +163,12 @@ async function check(){
  result.context=result.context&&advanced.querySelector(".tokens").textContent.includes("VAE");
  hit(commit);
  result.highlightFilter=w.paperGraph.nodes(".match").length===2&&doc.querySelectorAll("aside .result").length===2;
+ const extra=Zotero.Items.get(ids[2]);
+ extra.addTag("VAE");await extra.saveTx();
+ await wait(()=>w.paperGraph.nodes(".match").length===3&&doc.querySelectorAll("aside .result").length===3);
+ extra.removeTag("VAE");await extra.saveTx();
+ await wait(()=>w.paperGraph.nodes(".match").length===2&&doc.querySelectorAll("aside .result").length===2);
+ result.liveFilters=true;
  hit(doc.querySelector("aside .result"));
  result.located=w.paperGraph.nodes(".located").length===1;
  hit(openFilter);hit(advanced.querySelectorAll(".plus")[2]);search.value="ss";search.dispatchEvent(new w.Event("input"));
@@ -123,7 +189,16 @@ async function check(){
  result.filters=result.keyLocate&&result.resultJump&&result.context&&result.highlightFilter&&result.located&&result.focusFilter&&result.noMatches&&result.resetFilter;
  const trigger=w.document.querySelector(".view-toggle"),menuBox=w.document.querySelector("#paper-orbit-views");
  const buttons=menuBox.querySelectorAll("button");
- result.dropdown=menuBox.hidden&&buttons.length===4&&w.document.querySelectorAll("header button").length===7;
+ const caption=doc.querySelector(".tool-caption");
+ result.icons=Array.from(doc.querySelectorAll("header button")).every(control=>{
+   const style=w.getComputedStyle(control,"::before");
+   control.dispatchEvent(new w.MouseEvent("mouseenter"));
+   const ok=w.getComputedStyle(control).fontSize==="0px"&&style.display!=="none"&&style.maskImage.includes("svg")&&!caption.hidden&&caption.textContent===control.getAttribute("aria-label")&&caption.textContent.length>0;
+   control.dispatchEvent(new w.MouseEvent("mouseleave"));
+   return ok&&caption.hidden;
+ });
+ result.iconColors=new Set(Array.from(doc.querySelectorAll("header button"),b=>w.getComputedStyle(b,"::before").backgroundColor)).size;
+ result.dropdown=result.iconColors===9&&result.icons&&menuBox.hidden&&buttons.length===4&&w.document.querySelectorAll("header button").length===9;
  trigger.click();result.dropdown=result.dropdown&&!menuBox.hidden;
  buttons[0].click();result.dropdown=result.dropdown&&menuBox.hidden&&trigger.textContent==="论文";
  const surface=w.document.querySelector("section canvas");
@@ -168,9 +243,17 @@ async function check(){
  cy.edges()[0].emit("tap");result.edge=side.textContent;cy.emit("tap");
  const b=cy.nodes().filter(n=>n.data("title")==="B")[0];
  b.emit("tap");
+ result.lazy=!side.querySelector(".paper-reading");
+ side.querySelector('[data-tab="abstract"]').click();
  await wait(()=>side.textContent.includes("Metric & results")||side.textContent.includes("读取失败"));
  result.reading=side.textContent.includes("Sample abstract")&&side.textContent.includes("Metric & results");
  result.node=side.textContent;
+ side.querySelector('[data-tab="notes"]').click();
+ result.tabs=w.getComputedStyle(side.querySelector(".abstract-part")).display==="none"&&w.getComputedStyle(side.querySelector(".note-part")).display!=="none";
+ side.querySelector('[data-tab="links"]').click();
+ side.querySelector(".score").click();
+ result.evidence=side.textContent.includes("50.0%");
+ side.querySelector(".detail-back").click();
  const focused=(graph,title)=>{
    const node=graph.nodes(".hot");
    if(node.length!==1||node.data("title")!==title)return false;
@@ -207,7 +290,7 @@ async function check(){
  result.highlight=result.highlight&&neutral(mix)&&side.textContent.includes("50.0%");
  mix.nodes().filter(n=>n.data("title")==="A")[0].emit("tap");
  result.highlight=result.highlight&&mix.nodes(".hot").length===1&&mix.edges(".hot").length===2;
- const linked=()=>Array.from(side.querySelectorAll(".row")).find(r=>r.textContent.includes("%"));
+ const linked=()=>side.querySelector(".similarity .row");
  linked().click();
  result.detailNav=result.detailNav&&focused(mix,"B");
  linked().click();
@@ -243,10 +326,55 @@ async function check(){
  buttons[0].click();
  w.paperGraph.nodes().filter(n=>n.data("title")==="B")[0].emit("dbltap");
  await wait(()=>p.getSelectedItems()[0]?.id===ids[1]);result.jump=true;
+ const liveB=Zotero.Items.get(ids[1]);
+ const getB=()=>w.paperGraph.nodes().filter(n=>n.data("key")===liveB.key)[0];
+ getB().emit("tap");
+ side.querySelector('[data-tab="notes"]').click();
+ await wait(()=>side.textContent.includes("Sample abstract"));
+ liveB.setField("abstractNote","Updated abstract");await liveB.saveTx();
+ child.setNote("<p>Updated child note</p>");await child.saveTx();
+ await wait(()=>side.textContent.includes("Updated abstract")&&side.textContent.includes("Updated child note"));
+ result.liveReading=true;
+ w.paperGraph.emit("tap");
+ doc.querySelector(".paper-list").click();
+ const liveSearch=()=>side.querySelector(".paper-search input");
+ liveSearch().value="updated title";liveSearch().dispatchEvent(new w.Event("input"));
+ const liveZoom=w.paperGraph.zoom(),livePos={...getB().position()};
+ liveB.setField("title","Updated title");liveB.addTag("SS");liveB.addTag("/star");await liveB.saveTx();
+ await wait(()=>getB()?.data("title")==="Updated title"&&getB().hasClass("found"));
+ result.liveEdit=liveSearch().value==="updated title"&&getB().position().x===livePos.x&&Math.abs(w.paperGraph.zoom()-liveZoom)<.001&&favorites.textContent.includes("1")&&w.paperGraph.edges()[0].data("weight")===1;
+ doc.querySelector(".paper-list").click();
+ const rp=getB().renderedPosition(),rb=w.paperGraph.container().getBoundingClientRect();
+ for(const type of ["mousedown","mouseup"])doc.querySelector("section canvas").dispatchEvent(new w.MouseEvent(type,{button:2,buttons:type==="mousedown"?2:0,bubbles:true,clientX:rb.left+rp.x,clientY:rb.top+rp.y}));
+ Array.from(doc.querySelectorAll(".paper-popup button")).find(el=>el.textContent==="查看关联论文").click();
+ liveSearch().value="Live";liveSearch().dispatchEvent(new w.Event("input"));
+ const added=new Zotero.Item("journalArticle");added.setField("title","Live item");added.addTag("SS");added.addToCollection(c.id);await added.saveTx();
+ await wait(()=>w.paperGraph.nodes().length===4);
+ result.liveRelated=side.querySelector("h2").textContent.includes("关联论文")&&liveSearch().value==="Live"&&side.querySelector(".result.found")?.textContent.includes("Live item");
+ launch.click();
+ await wait(()=>!launch.disabled&&side.textContent.includes("个社区"));
+ added.addTag("NewTopic");await added.saveTx();
+ const oldBridge=w.paperGraph;
+ await wait(()=>w.paperGraph!==oldBridge&&!launch.disabled&&side.textContent.includes("个社区"));
+ result.liveBridge=true;
+ launch.click();
+ insights.click();gap.click();
+ await wait(()=>dashboard.querySelector(".gap-row"));
+ added.removeTag("NewTopic");await added.saveTx();
+ await wait(()=>dashboard.textContent.includes("没有符合条件的组合"));
+ result.liveGaps=true;
+ graphMode.click();
+ added.removeFromCollection(c.id);await added.saveTx();
+ await wait(()=>w.paperGraph.nodes().length===3);
+ result.liveMembership=true;
+ const beforeRefresh=w.paperGraph;
+ doc.querySelector(".refresh-graph").click();
+ await wait(()=>w.paperGraph!==beforeRefresh);
+ result.manualRefresh=w.paperGraph.nodes().length===3;
+ result.pass=result.pass&&result.manualRefresh;
  const removed=Zotero.Items.get(ids[2]);
  removed.deleted=true;await removed.saveTx();
- w.paperGraph.nodes().filter(n=>n.data("title")==="C")[0].emit("dbltap");
- await wait(()=>side.textContent.includes("条目已删除"));
+ await wait(()=>w.paperGraph.nodes().length===2);
  result.deleted=true;
  const sliders=w.document.querySelectorAll(".settings > label input");
  const panel=w.document.querySelector(".settings");
@@ -265,6 +393,8 @@ async function check(){
  panel.querySelector(".primary").click();
  const empty=new Zotero.Collection();empty.name="空分类";await empty.saveTx();
  await p.collectionsView.selectCollection(empty.id);
+ await wait(()=>w.paperGraph.nodes().length===0&&doc.querySelector(".collection strong").textContent==="空分类");
+ result.liveSwitch=true;
  btn.click();
  await wait(()=>w.closed);
  let other;
@@ -274,7 +404,15 @@ async function check(){
  result.saved=prefs()==="145,130,80,65";
  other.document.querySelector(".settings div button:last-child").click();
  result.reset=prefs()==="100,100,100,100";
- result.pass=result.pass&&result.hover&&result.mixHover&&result.keyHover&&result.empty&&result.live&&result.saved&&result.reset;
+ result.pass=result.pass&&result.liveRelated&&result.liveBridge&&result.liveGaps&&result.liveFilters&&result.liveReading&&result.liveEdit&&result.liveMembership&&result.liveSwitch&&result.hover&&result.mixHover&&result.keyHover&&result.empty&&result.live&&result.saved&&result.reset;
+ // Leave a rule saved through the UI for the next launch, without changing fixtures.
+ const od=other.document;
+ od.querySelector(".dict-launch").click();
+ const fields=od.querySelectorAll(".dictionary input[type=text]");
+ fields[0].value="VAE";fields[1].value="Variational Autoencoder";
+ od.querySelector(".dict-add").click();
+ od.querySelector(".dict-bar:last-child .primary").click();
+ result.dictionarySaved=JSON.parse(Services.prefs.getStringPref("extensions.paperMap.dictionary")).current.aliases[0][0]==="VAE";
  const uri=plugin.getResourceURI().spec;
  await plugin.disable();
  await wait(()=>entries()===0&&toolbar().length===0&&other.closed);
@@ -282,28 +420,59 @@ async function check(){
  await plugin.enable();
  await wait(()=>entries()===0&&toolbar().length===1);
  result.enabled=toolbar().length;
- result.pass=result.detailNav&&result.emptyGaps&&result.bridgeReading&&result.reading&&result.bridgeEmpty&&result.star&&result.neighbors&&result.unstar&&result.search&&result.filters&&result.period&&result.zoom&&result.dropdown&&result.rightPan&&result.leftStill&&result.defaultMixed&&result.pass&&result.toolbar&&result.startMenus===0&&result.enabled===1;
+ result.pass=result.unknown&&result.nested&&result.toPaper&&result.evidence&&result.workspace&&result.tabs&&result.lazy&&result.dictionarySaved&&result.dictionary&&result.detailNav&&result.emptyGaps&&result.bridgeReading&&result.reading&&result.bridgeEmpty&&result.star&&result.neighbors&&result.unstar&&result.search&&result.filters&&result.period&&result.zoom&&result.dropdown&&result.rightPan&&result.leftStill&&result.defaultMixed&&result.pass&&result.toolbar&&result.startMenus===0&&result.enabled===1;
  if(!result.restarted){
    result.performance=[];
    for(const size of [100,500])for(const dense of [false,true]){
      const win=m.openDialog("about:blank","paperBench","chrome,dialog=no,resizable,width=1100,height=720");
      try{
        await Zotero.Promise.delay(300);
-       for(const file of ["cytoscape.min.js","graph.js","filter.js","bridge.js","insights.js","view.js"])Services.scriptloader.loadSubScript(uri+file,win);
+       for(const file of ["cytoscape.min.js","graph.js","filter.js","bridge.js","insights.js","dictionary.js","analytics.js","theme.js","workspace.js","view.js"])Services.scriptloader.loadSubScript(uri+file,win);
        const papers=win.JSON.parse(JSON.stringify(Array.from({length:size},(_,i)=>({
          key:String(i),libraryID:1,title:"Paper "+i,author:"Test",year:"2025",
          tags:[{tag:"G"+Math.floor(i/8)},{tag:dense?"common":"T"+(i%80)}]
        }))));
        if(size===100&&!dense){
          const demo=win.JSON.parse(JSON.stringify(Array.from({length:9},(_,i)=>({key:String(i),libraryID:1,title:"P"+i,tags:(i===4?["X","Y"]:i<4?["L",...(i===3?["X"]:[])]:["R",...(i===5?["Y"]:[])]).map(tag=>({tag}))}))));
-         win.renderGraph("Bridge",demo,()=>Promise.resolve());
+         const sample=win.JSON.parse(JSON.stringify(Array.from({length:12},(_,i)=>demo.map(p=>({
+           ...p,key:i+"-"+p.key,title:i+"-"+p.title,tags:p.tags.map(t=>({tag:i+"-"+t.tag}))
+         }))).flat()));
+         win.renderGraph("Bridge",sample,()=>Promise.resolve());
          const bd=win.document;
+         bd.querySelector(".space-insights").click();
+         await wait(()=>bd.querySelector(".ring"));
+         bd.querySelectorAll(".rail button")[1].click();
+         await wait(()=>bd.querySelector(".orbit-cell"));
+         bd.querySelector(".orbit-node").click();
+         const cell=Array.from(bd.querySelectorAll(".orbit-cell")).pop();
+         cell.click();
+         const rank=bd.querySelector(".orbit-pair .orbit-rank");
+         result.matrix=bd.querySelectorAll(".orbit-pair").length===Number(cell.textContent)&&!!rank&&bd.querySelector(".orbit-pair small").textContent.includes("%");
+         const key=rank.dataset.key;
+         rank.click();
+         await wait(()=>bd.querySelector(".desk .chosen"));
+         const all=Array.from(bd.querySelectorAll(".analysis-grid .filterbar button")).find(b=>b.textContent==="全部");
+         all.click();
+         const countRows=()=>bd.querySelectorAll(".desk .bridge-row").length;
+         const total=countRows();
+         result.rankLink=bd.querySelector(".desk .chosen").dataset.key===key&&total>10&&!!bd.querySelector(".cross-track");
+         bd.querySelectorAll(".analysis-grid .filterbar button")[1].click();
+         result.rankLink=result.rankLink&&countRows()===10;
+         bd.querySelector(".analysis-grid .filterbar button").click();
+         result.rankLink=result.rankLink&&countRows()===5;
+         result.rankTotal=total;
+         result.pass=result.pass&&result.matrix&&result.rankLink;
+         await wait(()=>bd.querySelector(".desk .bridge-row"));
+         bd.querySelector(".desk .bridge-row").click();
+         result.dashBridge=bd.querySelector(".desk").textContent.includes("参与系数");
+         result.pass=result.pass&&result.dashBridge;
          bd.querySelector(".gap-launch").click();
          await wait(()=>bd.querySelector(".gap-row"));
          bd.querySelector(".gap-row").click();
          await wait(()=>bd.querySelector(".gap-panel details .row"));
          result.gaps=bd.querySelector(".gap-panel").textContent.includes("Adamic");
          result.pass=result.pass&&result.gaps;
+         bd.querySelector(".space-graph").click();
          bd.querySelector(".bridge-launch").click();
          await wait(()=>bd.querySelector(".bridge-row"));
          result.bridge=win.paperGraph.nodes(".bridgeWinner").length>0&&win.paperGraph.edges(".bridgeCross").length>0;
@@ -332,6 +501,28 @@ async function check(){
      }finally{win.close()}
    }
    if(result.pass)await IOUtils.writeJSON(PathUtils.join(path,"restart-"+plugin.version),true);
+ }
+ if(result.pass){
+   await p.collectionsView.selectCollection(empty.id);
+   toolbar()[0].click();
+   await wait(()=>Services.prefs.getIntPref("extensions.paperMap.openCollection",0)===empty.id);
+   let survivor;
+   await wait(()=>{const en=Services.wm.getEnumerator(null);while(en.hasMoreElements()){
+     const win=en.getNext();if(win.paperGraph){survivor=win;return true}
+   }});
+   if(result.restarted){
+     m.close();
+     await wait(()=>m.closed);
+     await Zotero.Promise.delay(600);
+     Zotero.openMainWindow();
+     let reopened;
+     await wait(()=>{reopened=Zotero.getMainWindow();return reopened&&!reopened.closed&&reopened.ZoteroPane?.itemsView&&reopened.ZoteroPane.collectionsView});
+     await reopened.ZoteroPane.collectionsView.selectCollection(c.id);
+     await wait(()=>!survivor.closed&&survivor.paperGraph.nodes().some(n=>n.data("key")===liveB.key));
+     survivor.paperGraph.nodes().filter(n=>n.data("key")===liveB.key)[0].emit("dbltap");
+     await wait(()=>reopened.ZoteroPane.getSelectedItems()[0]?.id===ids[1]);
+     result.reconnected=true;
+   }
  }
  }catch(e){result.pass=false;result.error=String(e)+e.stack}
  await IOUtils.writeJSON(PathUtils.join(path,"result.json"),result);

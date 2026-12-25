@@ -1,11 +1,38 @@
-var base, graphWindow;
+var base, graphWindow,session,quitting=false,disabled=false,restoring=false;
+const resumePref="extensions.paperMap.openCollection";
+function quittingSoon(){quitting=true}
+function ready(main){
+  return main&&!main.closed&&main.ZoteroPane?.collectionsView&&main.ZoteroPane.itemsView;
+}
+async function restoreGraph(main){
+  const id=Services.prefs.getIntPref(resumePref,0);
+  if(!id||restoring||session||disabled)return;
+  restoring=true;
+  try{
+    await Zotero.uiReadyPromise;
+    for(let i=0;i<100&&!main.closed&&!disabled&&!ready(main);i++)await Zotero.Promise.delay(100);
+    if(disabled||session||!ready(main)||!Services.prefs.getIntPref(resumePref,0))return;
+    const last=Zotero.Collections.get(id);
+    const target=main.ZoteroPane.getSelectedCollections()[0]||last;
+    if(target&&!target.deleted){
+      await Zotero.Libraries.get(target.libraryID).waitForDataLoad("item");
+      if(!disabled&&!session&&ready(main))await openGraph(main,target);
+    }
+    else Services.prefs.clearUserPref(resumePref);
+  }catch(e){Zotero.logError(e)}
+  finally{restoring=false}
+}
 function install(){}
 function uninstall(){}
 function startup({rootURI}) {
   base = rootURI;
+  disabled=quitting=false;
+  Services.obs.addObserver(quittingSoon,"quit-application-granted");
   for (const window of Zotero.getMainWindows()) onMainWindowLoad({window});
 }
 function onMainWindowLoad({window}) {
+  if(session&&!session.main)session.main=window;
+  else if(!session)restoreGraph(window);
   const d = window.document;
   const launch = () => openGraph(window).catch(e => {
     Zotero.logError(e);
@@ -27,39 +54,67 @@ function onMainWindowLoad({window}) {
   anchor.after(button);
 }
 function onMainWindowUnload({window}) {
+  if(session?.main===window)session.main=null;
   window.document.getElementById("paper-orbit-button")?.remove();
 }
-function shutdown() {
+function shutdown(data,reason) {
+  disabled=true;
+  Services.obs.removeObserver(quittingSoon,"quit-application-granted");
+  if(reason===2)quitting=true;
+  if(!quitting)Services.prefs.clearUserPref(resumePref);
+  session?.stop?.();
   if (graphWindow && !graphWindow.closed) graphWindow.close();
   for (const window of Zotero.getMainWindows()) onMainWindowUnload({window});
 }
-async function openGraph(main) {
-  const pane = main.ZoteroPane, collection = pane.getSelectedCollections()[0];
+async function openGraph(main,collection=main.ZoteroPane.getSelectedCollections()[0]) {
   if (!collection) return Zotero.alert(main,"文献关系图谱","请先在左侧选择一个文献分类。");
-  const items = collection.getChildItems().filter(i => i.isRegularItem() && !i.deleted);
-  const papers = items.map(i => ({
-    author:i.getCreators()[0]?.lastName || "", key:i.key, libraryID:i.libraryID, title:i.getField("title") || "无标题",
-    creators:i.getCreators().map(c=>[c.firstName,c.lastName].filter(Boolean).join(" ")),
-    journal:i.getField("publicationTitle")||i.getField("proceedingsTitle")||i.getField("bookTitle"),
-    doi:i.getField("DOI"),
-    published:i.getField("date",false,true)?.slice(0,10) || "",
-    year:i.getField("date",false,true)?.match(/^(?!0000)\d{4}/)?.[0] || "", starred:i.hasTag("/star"),
-    tags:i.getTags().filter(t=>t.tag.trim().toLowerCase()!=="/star")
-  }));
+  const papers=collectionPapers(collection);
   if (graphWindow && !graphWindow.closed) graphWindow.close();
   const w = graphWindow = main.openDialog("about:blank","paperMap","chrome,dialog=no,resizable,width=1100,height=720");
+  const connection=session={main};
   await Zotero.Promise.delay(250);
-  if (w.closed) return;
-  for (const file of ["cytoscape.min.js","graph.js","filter.js","bridge.js","insights.js","view.js"]) {
+  if(disabled||connection!==session)return;
+  if(w.closed){session=null;return}
+  Services.prefs.setIntPref(resumePref,collection.id);
+  w.addEventListener("unload",()=>{
+    connection.stop?.();
+    if(session!==connection)return;
+    session=null;
+    if(!quitting&&!disabled&&connection.main&&!connection.main.closed)Services.prefs.clearUserPref(resumePref);
+  },{once:true});
+  for (const file of ["cytoscape.min.js","graph.js","filter.js","bridge.js","insights.js","dictionary.js","analytics.js","theme.js","workspace.js","view.js"]) {
     Services.scriptloader.loadSubScript(base+file,w);
   }
   const pref="extensions.paperMap.physics";
-  w.renderGraph(collection.name,w.JSON.parse(JSON.stringify(papers)),async (libraryID,key)=>{
+  const live=w.renderGraph(collection.name,w.JSON.parse(JSON.stringify(papers)),async (libraryID,key)=>{
     const item = await Zotero.Items.getByLibraryAndKeyAsync(libraryID,key);
-    if (!item || item.deleted || main.closed) throw new Error("条目已删除或主窗口已关闭，请重新打开图谱。");
-    await pane.selectItem(item.id);
-    main.focus();
+    if(!item||item.deleted)throw Error("条目已删除");
+    const target=connection.main;
+    if(!ready(target))throw Error("请先重新打开 Zotero 主窗口。");
+    await target.ZoteroPane.selectItem(item.id);
+    target.focus();
   },Services.prefs.getStringPref(pref,"{}"),value=>Services.prefs.setStringPref(pref,value),{
+    refresh:()=>connection.refresh?.(),
+    dictionary:Services.prefs.getStringPref("extensions.paperMap.dictionary",""),
+    saveDictionary(value){
+      if(new w.TextEncoder().encode(value).length>950000)throw Error("词典过大，请精简规则");
+      Services.prefs.setStringPref("extensions.paperMap.dictionary",value);
+    },
+    async dictionaryFile(text){
+      const {FilePicker}=ChromeUtils.importESModule("chrome://zotero/content/modules/filePicker.mjs");
+      const fp=new FilePicker(),save=text!==null;
+      fp.init(w,save?"导出关键词词典":"导入关键词词典",save?fp.modeSave:fp.modeOpen);
+      fp.appendFilter("JSON","*.json");
+      if(save)fp.defaultString="PaperOrbit-keywords.json";
+      const result=await fp.show();
+      if(result!==fp.returnOK&&result!==fp.returnReplace)return null;
+      if(save){
+        await IOUtils.writeUTF8(fp.file,text,{noOverwrite:result!==fp.returnReplace});
+        return true;
+      }
+      if((await IOUtils.stat(fp.file)).size>1000000)throw Error("词典文件超过 1 MB");
+      return IOUtils.readUTF8(fp.file);
+    },
     async readPaper(libraryID,key){
       const item=await Zotero.Items.getByLibraryAndKeyAsync(libraryID,key);
       if(!item||item.deleted)throw Error("原条目已删除");
@@ -70,7 +125,7 @@ async function openGraph(main) {
         for(const note of notes){
           if(!note||note.deleted||!note.isNote())continue;
           // Parse into an inert template. Only text crosses into the graph window.
-          const template=main.document.createElementNS("http://www.w3.org/1999/xhtml","template");
+          const template=w.document.createElementNS("http://www.w3.org/1999/xhtml","template");
           template.innerHTML=note.getNote();
           const fragment=template.content;
           for(const el of fragment.querySelectorAll("script,style,iframe,object,embed,template"))el.remove();
@@ -101,4 +156,98 @@ async function openGraph(main) {
         .getService(Components.interfaces.nsIClipboardHelper).copyString(title);
     }
   });
+  watchCollection(connection,w,collection,papers,live);
+}
+
+function collectionPapers(collection){
+  const items = collection.getChildItems().filter(i => i.isRegularItem() && !i.deleted);
+  return items.map(i => ({
+    author:i.getCreators()[0]?.lastName || "", key:i.key, libraryID:i.libraryID, title:i.getField("title") || "无标题",
+    creators:i.getCreators().map(c=>[c.firstName,c.lastName].filter(Boolean).join(" ")),
+    journal:i.getField("publicationTitle")||i.getField("proceedingsTitle")||i.getField("bookTitle"),
+    doi:i.getField("DOI"),
+    published:i.getField("date",false,true)?.slice(0,10) || "",
+    year:i.getField("date",false,true)?.match(/^(?!0000)\d{4}/)?.[0] || "", starred:i.hasTag("/star"),
+    tags:i.getTags().filter(t=>t.tag.trim().toLowerCase()!=="/star")
+  }));
+}
+
+// Notifications cover edits. Only poll the selection ID, never the full library.
+function watchCollection(connection,w,initial,papers,live){
+  let attached=connection.main,force=false;
+  function owner(){
+    if(!ready(connection.main))connection.main=Zotero.getMainWindows().find(ready)||null;
+    return connection.main;
+  }
+  connection.refresh=()=>{
+    if(!owner()){live.announce("等待 Zotero 主窗口重新打开");return}
+    force=true;refresh();
+  };
+  let current=initial.id,signature=JSON.stringify(papers),timer,stopped=false;
+  let itemChanges=false;
+  function schedule(){
+    if(stopped)return;
+    w.clearTimeout(timer);
+    timer=w.setTimeout(refresh,240);
+  }
+  function refresh(){
+    if(stopped||w.closed)return;
+    try{
+      const target=owner();
+      if(!target)return;
+      let collection=target.ZoteroPane.getSelectedCollections()[0];
+      if(!collection&&force&&current)collection=Zotero.Collections.get(current);
+      if(collection?.deleted)collection=null;
+      if(!collection){
+        const previous=current&&Zotero.Collections.get(current);
+        if(current&&(!previous||previous.deleted)){
+          live.update("请选择文献分类",w.JSON.parse("[]"),true);
+          current=null;signature="[]";Services.prefs.clearUserPref(resumePref);
+        }
+        if(force)live.announce("请先选择文献分类");
+        force=false;return;
+      }
+      if(live.busy()){schedule();return}
+      const changed=current!==collection.id;
+      const next=collectionPapers(collection),json=JSON.stringify(next);
+      if(force||changed||signature!==json){
+        live.update(collection.name,w.JSON.parse(json),changed);
+        current=collection.id;signature=json;
+        Services.prefs.setIntPref(resumePref,current);
+      }else{
+        live.rename(collection.name);
+        if(itemChanges)live.read();
+      }
+      if(force)live.announce("已刷新 · "+collection.name+" · "+next.length+" 篇");
+      force=itemChanges=false;
+    }catch(e){force=false;live.announce("刷新失败，请稍后重试");Zotero.logError(e)}
+  }
+  const observer=Zotero.Notifier.registerObserver({
+    notify(event,type){
+      if(type==="item")itemChanges=true;
+      schedule();
+    }
+  },["item","item-tag","collection-item","collection","tag"],"paperOrbit");
+  let last=initial.id;
+  const interval=w.setInterval(()=>{
+    if(w.closed){stop();return}
+    const target=owner();
+    if(target!==attached){
+      attached=target;
+      if(target){force=true;schedule()}
+      else live.announce("主窗口已关闭，等待重新连接");
+    }
+    if(!target)return;
+    const id=target.ZoteroPane.getSelectedCollections()[0]?.id;
+    if(last!==id){last=id;schedule()}
+  },450);
+  function stop(){
+    if(stopped)return;
+    stopped=true;
+    Zotero.Notifier.unregisterObserver(observer);
+    w.clearInterval(interval);w.clearTimeout(timer);
+    connection.refresh=null;
+  }
+  connection.stop=stop;
+  schedule();
 }

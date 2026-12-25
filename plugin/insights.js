@@ -66,25 +66,32 @@ function orbitInsights({add,button,side,actionsAPI,locate}){
     add(details,"summary",title);details.open=open;
     return details;
   }
-  async function reading(n){
+  async function reading(n,previous,tab){
     if(!actionsAPI.readPaper)return;
-    const area=add(side,"div","正在读取摘要和笔记…","paper-reading");
+    const area=previous||add(side,"div","正在读取摘要和笔记…","paper-reading");
+    if(tab)area.dataset.tab=tab;
+    const token=Symbol();
+    area.readToken=token;
     try{
       const data=await actionsAPI.readPaper(n.data("libraryID"),n.data("key"));
-      if(!area.isConnected)return;
+      if(!area.isConnected||area.readToken!==token)return;
+      const snapshot=JSON.stringify(data);
+      if(snapshot===area.snapshot)return;
+      area.snapshot=snapshot;
       area.replaceChildren();
+      const abstract=add(area,"div","","abstract-part"),notes=add(area,"div","","note-part");
       if(data.abstract){
-        add(block(area,"摘要",true),"div",data.abstract,"reading-text");
-      }else add(area,"small","暂无摘要");
-      if(data.error){add(area,"p","子笔记读取失败，请重新打开详情。");return}
-      if(!data.notes.length){add(area,"small","暂无子笔记");return}
-      const list=block(area,"子笔记 · "+data.notes.length,true);
+        add(block(abstract,"摘要",true),"div",data.abstract,"reading-text");
+      }else add(abstract,"small","暂无摘要");
+      if(data.error){add(notes,"p","子笔记读取失败，请重新打开详情。");return}
+      if(!data.notes.length){add(notes,"small","暂无子笔记");return}
+      const list=block(notes,"子笔记 · "+data.notes.length,true);
       for(const note of data.notes){
         const entry=block(list,note.title||"无标题笔记",data.notes.length===1);
         add(entry,"div",note.text||"没有可预览的文字","reading-text");
         button(entry,"在 Zotero 中查看笔记",()=>locate(n.data("libraryID"),note.key).catch(e=>add(entry,"p",String(e))));
       }
-    }catch(e){area.textContent="无法读取摘要和笔记 · "+e.message}
+    }catch(e){if(area.readToken!==token)return;area.snapshot=null;area.textContent="无法读取摘要和笔记 · "+e.message}
   }
   async function explore(items,collection,close){
     const panel=add(side,"div","","gap-panel");

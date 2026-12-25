@@ -1,13 +1,21 @@
 # Zotero-PaperOrbit
 An interactive, physics-based knowledge graph plugin for Zotero. Explore connections between papers and keywords through dynamic visualization.
 
-[下载 v1.7.1 安装包](./dist/paper-map-1.7.1.xpi)
+[下载 v2.1.0 安装包](./dist/paper-map-2.1.0.xpi)
 
-## 论文星轨 · 文献关系图谱 1.7.1
+## 论文星轨 · 文献关系图谱 2.1.0
 
 ## 安装与更新
 
-在 Zotero 的「工具 → 插件」中打开齿轮菜单，选择从文件安装，选中 paper-map-1.7.1.xpi。旧版可直接覆盖。已有图谱窗口请关闭后重新打开。本地发行包没有自动更新服务，清单中的 example.invalid 是占位地址。已在 Windows Zotero 10.0.11 验证，清单允许 10.0.11 至 10.x。
+在 Zotero 的「工具 → 插件」中打开齿轮菜单，选择从文件安装，选中 paper-map-2.1.0.xpi。旧版可直接覆盖。已有图谱窗口请关闭后重新打开。本地发行包没有自动更新服务，清单中的 example.invalid 是占位地址。已在 Windows Zotero 10.0.11 验证，清单允许 10.0.11 至 10.x。
+
+## 图谱探索与科研洞察
+
+在顶部切换工作空间。图谱探索保留画布位置与缩放，悬停工具图标可查看名称。科研洞察按当前范围展示文献总量、有效关键词、完整论文关联、收藏、年份分布及社区分布。点击统计项可查看对应文献。
+
+- **社区分析**。点击网络节点查看成员和代表论文。点击矩阵中的非零数字，查看跨社区论文对、共同关键词和相似度。矩阵按完整关联计数，不受画布限边影响。
+- **桥梁论文**。点击论文旁的桥梁名次可跳到榜单。支持前 5、前 10 和全部候选，可查看得分贡献、跨组分布、关联证据和局部图谱。
+- **关键词管理**。支持格式统一、别名确认和个人词典导入导出。归一化仅作用于插件内部，保留 Zotero 原始标签。
 
 ## 论文详情与返回
 
@@ -15,7 +23,7 @@ An interactive, physics-based knowledge graph plugin for Zotero. Explore connect
 
 ## 关联空白
 
-点击「关联空白」，查看最多 20 组有共同邻居、但未在当前分类中共同出现的关键词。展开共同关键词，可分别查看两侧的支撑论文并跳转 Zotero。时间、收藏和聚焦筛选限定共同邻居的统计范围，排除已知组合时仍检查整个分类。
+点击「科研洞察 → 关联空白」，查看最多 20 组有共同邻居、但未在当前分类中共同出现的关键词。展开共同关键词，可分别查看两侧的支撑论文并跳转 Zotero。时间、收藏和聚焦筛选限定共同邻居的统计范围，排除已知组合时仍检查整个分类。
 
 推荐指数综合共同邻居数、Adamic–Adar 和资源分配指数。三项各除以本次最高值，等权平均后换算为百分制。结果只反映个人分类中的标签记录，不能证明外部研究尚未涉及该组合。
 
@@ -39,7 +47,7 @@ An interactive, physics-based knowledge graph plugin for Zotero. Explore connect
 
 ## 搜索论文
 
-点击「文献列表」或「匹配文献」，输入标题、作者、年份、期刊、DOI 或关键词片段。多个词用空格隔开，需全部匹配，忽略大小写。粉色标记当前列表中的命中项及对应节点。按 Enter 定位首条，按 Esc 清空。
+点击「文献列表」或「匹配文献」，输入标题、作者、年份、期刊、DOI 或关键词片段。多个词用空格隔开，需全部匹配，忽略大小写。粉色标记当前列表中的命中项及对应节点。勾选「仅标题」可按标题片段查找。按 Enter 定位首条，按 Esc 清空。
 
 ## 高级筛选
 
@@ -53,7 +61,7 @@ An interactive, physics-based knowledge graph plugin for Zotero. Explore connect
 
 「图谱设置 → 混合图连线」可独立开关三种关系。默认连线均为灰色，悬停或点击节点时，论文相似线显示紫色、关键词归属线显示蓝色、关键词共现线显示青绿色。前两项默认开启。论文相似度下限为 0% 至 100%，默认 0%，只过滤混合图中有共同标签的论文对。拖动时预览，松开后重新布局并保存。混合图中的论文相似线和关键词共现线各自应用密集图保护。
 
-每次打开默认展示「论文 + 关键词」，点击顶部当前视图名称展开菜单，切换视图或选择「显示全部」。
+每次打开默认展示「论文 + 关键词」，点击顶部图谱图标展开菜单，切换视图或选择「显示全部」。
 
 在左侧选择一个分类，点击文献列表上方「新建笔记」右侧的网络图标即可打开图谱。只读取分类直接包含的普通文献，不递归子分类。修改标签或切换分类后重新打开。图谱在本机计算，不读取 PDF，不调用 AI。只有切换收藏时会写入或移除 /star。设置保存在本机 Zotero 偏好中。
 
@@ -71,4 +79,4 @@ An interactive, physics-based knowledge graph plugin for Zotero. Explore connect
 
 ## 源码与复测
 
-解压源码包，使用 Node.js 24 和 Python 3。从根目录运行 node build.mjs 构建 XPI。运行 node --test tests/graph.test.mjs tests/*.cjs 复测。tests/smoke.ps1 用于 Windows 隔离测试，通过 -ZoteroExe 参数指定 Zotero 可执行文件路径，首次测试进程退出后再运行一次验证重启。本版测试结果见 [tests/release-1.7.1.json](tests/release-1.7.1.json)。随包包含 Cytoscape.js 3.33.1 及其许可证。
+解压源码包，使用 Node.js 24 和 Python 3。从根目录运行 node build.mjs 构建 XPI。运行 node --test tests/graph.test.mjs tests/*.cjs 复测。tests/smoke.ps1 用于 Windows 隔离测试，通过 -ZoteroExe 参数指定 Zotero 可执行文件路径，首次测试进程退出后再运行一次验证重启。随包包含 Cytoscape.js 3.33.1 及其许可证。

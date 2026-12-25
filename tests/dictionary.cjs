@@ -1,0 +1,35 @@
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs")
+const {orbitDictionary,orbitNormalize}=new Function(fs.readFileSync("plugin/dictionary.js","utf8")+";return {orbitDictionary,orbitNormalize}")()
+const raw=(...papers)=>papers.map(tags=>tags.map(tag=>({tag})))
+const norm=(papers,patch={})=>orbitNormalize(papers,{...orbitDictionary(),...patch})
+test("format variants, protected tags and per-paper counts",()=>{
+ const input=raw(["ZeroShot Learning","zero-shot learning","/STAR","/read"],["Zero Shot Learning","/unread"],["Zero‑Shot Learning"])
+ const before=JSON.stringify(input),m=norm(input)
+ assert.deepEqual([...m.totals],[["Zero-Shot Learning",3]])
+ assert.equal(m.papers[0].length,1)
+ assert.equal(JSON.stringify(input),before)
+ assert.equal(norm(input,{format:false}).totals.size,4)
+ assert.equal(norm(raw(["Multirate","multi-rate","Multi Rate","T-1","T1"])).totals.size,3)
+})
+test("no automatic acronym, plural or distinct task merges",()=>{
+ const names=["Fault Detection","Fault Diagnosis","Zero-Shot Learning","Few-Shot Learning","PCA","PPCA","VAE","VQ-VAE","Soft Sensors","Soft Sensor","ZSL","ZeroShot","Variational Autoencoder","GAN","Generative Adversarial Network"]
+ const m=norm(raw(names))
+ assert.equal(m.totals.size,names.length)
+ const pairs=m.suggestions().map(p=>p.from)
+ for(const from of ["Soft Sensors","ZSL","ZeroShot","GAN","VAE"])assert.ok(pairs.includes(from))
+ assert.ok(!norm(raw(names),{ignored:[["VAE","Variational Autoencoder"]]}).suggestions().some(p=>p.from==="VAE"))
+})
+test("dictionary roundtrip, future papers, deduplication and validation",()=>{
+ const rules=JSON.parse(JSON.stringify({aliases:[["llms","LLM"],["LLM","Large Language Model"]]}))
+ const m=norm(raw(["LLMs","LLM"],["large-language model"]),rules)
+ assert.deepEqual([...m.totals],[["Large Language Model",2]])
+ for(const aliases of [[["A","B"],["B","A"]],[["a","b"],["A","c"]],[["x","/star"]],[["","A"]],[[1,2]]])assert.throws(()=>norm([],{aliases}))
+})
+test("paper similarity 20 to 100 percent after explicit confirmation",async()=>{
+ const {indexPapers}=await import("../src/graph.mts")
+ const input=raw(["Zero Shot Learning","Fault Diagnosis","LLM"],["ZeroShot","Fault Diagnosis","Large Language Model"])
+ const weight=m=>indexPapers(m.papers.map((tags,i)=>({key:String(i),libraryID:1,title:"test",tags})))().edges[0].data.weight
+ assert.equal(weight(norm(input)),.2)
+ const aliases=norm(input).suggestions().map(p=>[p.from,p.to])
+ assert.equal(weight(norm(input,{aliases})),1)
+})
