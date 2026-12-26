@@ -125,7 +125,6 @@ async function orbitAnalyze(view,checkpoint){
 function orbitPanel({favorite,highlight,openGraph,openPaper,graph,analysis,side,add,button,labels,leave,locate,select,fit,resume,readDetail,visit,resetTrail,backButton}){
   const {byID,ranked,communities,isolates}=analysis;
   let limit=resume?.limit||5,display=resume?.display||"rank";
-  if(graph)orbitCommunityNames(analysis,labels);
   if(graph)graph.nodes().forEach(n=>n.data("communityColor",byID.get(n.id()).community?.color||"#858998"));
   const candidates=new Set(ranked.map(r=>r.node.id));
   function decorate(){
@@ -254,7 +253,7 @@ function orbitPanel({favorite,highlight,openGraph,openPaper,graph,analysis,side,
     detail(byID.get(resume.id));
     if(resume.local)side.querySelector(".bridge-local").click();
   }
-  const inspect=target=>target.isNode?.()?detail(byID.get(target.id())):ranking();
+  const inspect=(target,back)=>target.isNode?.()?detail(byID.get(target.id()),back):ranking();
   inspect.snapshot=()=>({limit,display,local:!!graph?.elements(".bridgeHide").length});
   return inspect;
 }

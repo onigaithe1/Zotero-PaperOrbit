@@ -71,7 +71,7 @@ async function openGraph(main,collection=main.ZoteroPane.getSelectedCollections(
   const papers=collectionPapers(collection);
   if (graphWindow && !graphWindow.closed) graphWindow.close();
   const w = graphWindow = main.openDialog("about:blank","paperMap","chrome,dialog=no,resizable,width=1100,height=720");
-  const connection=session={main};
+  const connection=session={main,scope:communityPref(collection)};
   await Zotero.Promise.delay(250);
   if(disabled||connection!==session)return;
   if(w.closed){session=null;return}
@@ -82,7 +82,7 @@ async function openGraph(main,collection=main.ZoteroPane.getSelectedCollections(
     session=null;
     if(!quitting&&!disabled&&connection.main&&!connection.main.closed)Services.prefs.clearUserPref(resumePref);
   },{once:true});
-  for (const file of ["cytoscape.min.js","graph.js","filter.js","bridge.js","insights.js","dictionary.js","analytics.js","theme.js","workspace.js","view.js"]) {
+  for (const file of ["cytoscape.min.js","graph.js","filter.js","bridge.js","insights.js","dictionary.js","analytics.js","theme.js","communities.js","workspace.js","view.js"]) {
     Services.scriptloader.loadSubScript(base+file,w);
   }
   const pref="extensions.paperMap.physics";
@@ -151,12 +151,27 @@ async function openGraph(main,collection=main.ZoteroPane.getSelectedCollections(
         throw error;
       }
     },
+    readCommunityPrefs:()=>connection.scope?Services.prefs.getStringPref(connection.scope,"{}"):"{}",
+    saveCommunityPrefs(value){
+      if(!connection.scope)return;
+      if(new w.TextEncoder().encode(value).length>950000)throw Error("社区设置过大");
+      Services.prefs.setStringPref(connection.scope,value);
+    },
+    readCombinations:()=>Services.prefs.getStringPref("extensions.paperMap.combinations","[]"),
+    saveCombinations(value){
+      if(new w.TextEncoder().encode(value).length>950000)throw Error("收藏容量不足");
+      Services.prefs.setStringPref("extensions.paperMap.combinations",value);
+    },
     copyTitle(title){
       Components.classes["@mozilla.org/widget/clipboardhelper;1"]
         .getService(Components.interfaces.nsIClipboardHelper).copyString(title);
     }
   });
   watchCollection(connection,w,collection,papers,live);
+}
+
+function communityPref(collection){
+  return "extensions.paperMap.community."+collection.libraryID+"."+collection.key;
 }
 
 function collectionPapers(collection){
@@ -201,6 +216,7 @@ function watchCollection(connection,w,initial,papers,live){
       if(!collection){
         const previous=current&&Zotero.Collections.get(current);
         if(current&&(!previous||previous.deleted)){
+          connection.scope=null;
           live.update("请选择文献分类",w.JSON.parse("[]"),true);
           current=null;signature="[]";Services.prefs.clearUserPref(resumePref);
         }
@@ -211,6 +227,7 @@ function watchCollection(connection,w,initial,papers,live){
       const changed=current!==collection.id;
       const next=collectionPapers(collection),json=JSON.stringify(next);
       if(force||changed||signature!==json){
+        connection.scope=communityPref(collection);
         live.update(collection.name,w.JSON.parse(json),changed);
         current=collection.id;signature=json;
         Services.prefs.setIntPref(resumePref,current);

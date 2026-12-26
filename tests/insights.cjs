@@ -29,3 +29,22 @@ test("return twenty unique pairs and count all candidates",async()=>{
  assert.equal(m.top.length,20)
  assert.equal(new Set(m.top.map(v=>JSON.stringify([v.a,v.b]))).size,20)
 })
+
+const query=new Function(fs.readFileSync("plugin/insights.js","utf8")+";return orbitQuery")()
+const normalize=new Function(fs.readFileSync("plugin/dictionary.js","utf8")+";return orbitNormalize")()
+test("gap queries use only confirmed aliases and observed forms",()=>{
+ const raw=fixture([["Multi-rate","Multirate","multi-Rate","VAE","VQ-VAE"]]).map(p=>p.tags)
+ const rules={version:1,format:true,ignored:[],aliases:[["VAE","Variational Autoencoder"],["VAEs","VAE"]]}
+ assert.equal(query(["Multirate","Variational Autoencoder"],normalize(raw,rules),rules),
+  '("Multirate" OR "Multi-rate") AND ("Variational Autoencoder" OR "VAE" OR "VAEs")')
+ rules.aliases=[]
+ assert.equal(query(["VAE","C++"],normalize(raw,rules),rules),'("VAE") AND ("C++")')
+})
+test("saved combinations outside top twenty retain current evidence",async()=>{
+ const data=fixture(Array.from({length:10},(_,i)=>["Topic"+i,"Shared"]))
+ const saved=new Map([["topic8",new Map([["topic9",null]])]])
+ const result=await gaps(data,data,async()=>{},saved)
+ assert.equal(result.top.length,20)
+ assert.ok(!result.top.some(p=>p.a==="topic8"))
+ assert.equal(saved.get("topic8").get("topic9").values[0],1)
+})

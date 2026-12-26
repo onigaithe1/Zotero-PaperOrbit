@@ -15,6 +15,11 @@
 !/dist/paper-map-1.9.4.xpi
 !/dist/paper-map-2.0.0.xpi
 !/dist/paper-map-2.1.0.xpi
+!/dist/paper-map-2.2.0.xpi
+!/dist/paper-map-2.2.1.xpi
+!/dist/paper-map-2.3.0.xpi
+!/dist/paper-map-2.3.1.xpi
+!/dist/paper-map-2.3.2.xpi
 /stage-a/*
 !/stage-a/plugin/
 /stage-a/plugin/*
